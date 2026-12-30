@@ -18,7 +18,7 @@ const smooth=(a,b,t)=>ease((t-a)/(b-a));
 const windowed=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
 
 // 猫的关节在身体局部坐标中运动。轴向分别为朝向、左右和离地高度。
-function catPose(action,dir,t) {
+function catPose(action,dir,t,tailPhase=t) {
   if(['groom','scratch','watch','knead','yawn'].includes(action)){
     const base=catPose('sit',dir,1+t);
     base.look-=.22*sin(base.q);
@@ -176,12 +176,12 @@ function catPose(action,dir,t) {
     legs.push({start,knee,foot,toe,fore,near:-side*sign>.01||abs(side)<.01&&front>0&&fore,raise,sign,depth:x*front-y*side});
   }
   legs.sort((a,b)=>a.depth-b.depth);
-  return frontCatTail({target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
-      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex},true);
+  return frontCatPose({target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
+      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex},true,tailPhase);
 }
 
 function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
-  const p=catPose(action,dir,t);
+  const p=catPose(action,dir,t,opts.tailPhase);
   const {q,head:H,headTilt,legs,chest,rear,tail,seat,rest,side,front,zoom,roll}=p;
   const g=p.gesture,braking=action==='brake'||action==='brakeRight';
   const fur=orange?'#f59839':'#101012', deep=orange?'#d77522':'#292627', trim=orange?'#bc5419':'#252529';
@@ -226,6 +226,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   function solid(b,c){outlines.push(b);layers.push(()=>fill(b,c))}
   function limb(leg){
     if(leg.gesture)return;
+    if(p.frontStep)return kittenFrontLeg(leg,true,orange,fur,deep,solid,layers,ell,stroke);
     const {start,knee,foot,toe,near,raise,fore}=leg, color=near||raise?fur:deep;
     // 前臂和小腿的内外弧单独拟合，肘膝向相反方向折叠，腕部收细。
     if(p.drift||action==='run'||(braking&&t<.88)){
@@ -309,6 +310,11 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     })
   }
   if(rest<.45)drawTail();
+  // Keep the contour of the ears and cheeks in front of the passing tail.
+  // Paint it before the body so the chin still blends into the chest.
+  if(p.raisedTail&&opts.outline!==false)layers.push(()=>{
+    for(let i=headStart;i<outlines.length;i++)stroke(outlines[i],white,opts.outline||4.4);
+  });
   legs.filter(leg=>!leg.near&&!leg.raise).forEach(limb);
   // 连续的背线、胸腔、腹线和后腰。奔跑收腿时拱背，腾身时拉长。
   const span=hypot(chest[1]-rear[1],chest[0]-rear[0]);
@@ -361,25 +367,30 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   const headMatrix=new DOMMatrix().translate(...H).rotate(headTilt*180/PI).scale(headScale);
   function place(b){const m=path();m.addPath(b,headMatrix);return m}
   const profile=abs(fx)>.87,fac=fx<0?-1:1;
-  let skull;
-  if(profile){
-    const face=new Path2D('M-21 0C-21 -13 -12 -20 0 -19.5C10 -19 18 -12 19 0C19 6 25 3 23 9Q20 18 4 18C-9 18 -21 13 -21 0Z');
-    skull=path();skull.addPath(face,new DOMMatrix().scale(fac,1));
+  const headStart=outlines.length;
+  if(p.frontal){
+    kittenFrontHead(p,orange,fur,place,solid,ears);
   }else{
-    skull=new Path2D('M-22.4 1 C-22.4 -11 -14 -18.2 0 -18.2 C14 -18.2 22.4 -11 22.4 1 Q24.6 4 22.1 5.7 Q23.5 8.4 20 9.2 C16 15.9 7.8 18.6 0 18.6 C-7.8 18.6 -16 15.9 -20 9.2 Q-23.5 8.4 -22.1 5.7 Q-24.6 4 -22.4 1 Z');
+    let skull;
+    if(profile){
+      const face=new Path2D('M-21 0C-21 -13 -12 -20 0 -19.5C10 -19 18 -12 19 0C19 6 25 3 23 9Q20 18 4 18C-9 18 -21 13 -21 0Z');
+      skull=path();skull.addPath(face,new DOMMatrix().scale(fac,1));
+    }else{
+      skull=new Path2D('M-22.4 1 C-22.4 -11 -14 -18.2 0 -18.2 C14 -18.2 22.4 -11 22.4 1 Q24.6 4 22.1 5.7 Q23.5 8.4 20 9.2 C16 15.9 7.8 18.6 0 18.6 C-7.8 18.6 -16 15.9 -20 9.2 Q-23.5 8.4 -22.1 5.7 Q-24.6 4 -22.4 1 Z');
+    }
+    for(const sign of [-1,1]){
+      const twitch=p.earSweep?p.earSweep*.52:g?g.ears*(sign===-g.dir?1:.53):(action==='idle'||action==='sit')&&sign===1?windowed(t,.26,.34,.39,.49):0;
+      const dx=(action==='run'?-fx*4.6:-fx*4*(p.earSweep||0))+sign*(profile?6.5:17.3)-fx*2+sign*(rest*4+p.bliss*1.1+twitch*3);
+      const dy=(action==='run'?1.2*abs(fx):0)+(profile?-34:-32.5)+(sign===-1?-1.1:1)+rest*8+twitch*5+p.stretch*4+p.mew*3.8;
+      const b=path();b.moveTo(sign*(profile?16:21),-4);
+      b.quadraticCurveTo(sign*(profile?17:25),-16,dx+sign*2.6,dy+3.3);
+      b.quadraticCurveTo(dx,dy-2.6,dx-sign*3,dy+1.6);
+      b.quadraticCurveTo(dx-sign*8,-27,profile?-sign*5:sign*.9,-14);
+      b.lineTo(sign*2,-5);b.closePath();ears.push([dx,dy]);
+      solid(place(b),profile&&sign*fx>0?deep:fur);
+    }
+    solid(place(skull),fur);
   }
-  for(const sign of [-1,1]){
-    const twitch=p.earSweep?p.earSweep*.52:g?g.ears*(sign===-g.dir?1:.53):(action==='idle'||action==='sit')&&sign===1?windowed(t,.26,.34,.39,.49):0;
-    const dx=(action==='run'?-fx*4.6:-fx*4*(p.earSweep||0))+sign*(profile?6.5:17.3)-fx*2+sign*(rest*4+p.bliss*1.1+twitch*3);
-    const dy=(action==='run'?1.2*abs(fx):0)+(profile?-34:-32.5)+(sign===-1?-1.1:1)+rest*8+twitch*5+p.stretch*4+p.mew*3.8;
-    const b=path();b.moveTo(sign*(profile?16:21),-4);
-    b.quadraticCurveTo(sign*(profile?17:25),-16,dx+sign*2.6,dy+3.3);
-    b.quadraticCurveTo(dx,dy-2.6,dx-sign*3,dy+1.6);
-    b.quadraticCurveTo(dx-sign*8,-27,profile?-sign*5:sign*.9,-14);
-    b.lineTo(sign*2,-5);b.closePath();ears.push([dx,dy]);
-    solid(place(b),profile&&sign*fx>0?deep:fur);
-  }
-  solid(place(skull),fur);
   if(opts.outline!==false){
     ctx.strokeStyle=white;ctx.fillStyle=white;ctx.lineWidth=opts.outline||4.4;
     for(const b of outlines){ctx.stroke(b);ctx.fill(b)}
@@ -387,7 +398,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   layers.forEach(run=>run());
   tr(H,headTilt,headScale);
   // 脸部视角随身体旋转，侧面只露出一只眼睛。
-  if(fz>-.38&&orange&&!profile){
+  if(!p.frontal&&fz>-.38&&orange&&!profile){
     for(const [i,[x,y]] of ears.entries()){
       const s=i?1:-1;
       if(fz<.25&&fx*s<0)continue;
@@ -410,7 +421,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     const faceCenter=fx*(profile?12.3:14.5);
     for(const sign of [-1,1]){
       if(abs(fx)>.87&&sign*fx>0)continue;
-      const ex=faceCenter+sign*(8.9*max(.055,fz)),ey=2.2-p.mew*3-p.rise*1.8+p.dip*2+(g?.eyeY||0);
+      const ex=p.frontal?fx*11+sign*10.45:faceCenter+sign*(8.9*max(.055,fz)),ey=(p.frontal?.65:2.2)-p.mew*3-p.rise*1.8+p.dip*2+(g?.eyeY||0);
       const w=6.35*max(.45,1-.37*fx*fx-.41*max(0,sign*fx));
       if(closed){
         const arc=path();arc.moveTo(ex-w*.83,ey);
@@ -425,13 +436,24 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
           spiral.lineTo(cos(a)*r,sin(a)*r);
         }
         stroke(spiral,orange?'#512512':'#ffc334',2.24);pop()
+      }else if(p.frontal){
+        const pupil=ex+fx*.85+(g?.eyeX||0);
+        fill(ell(ex,ey,6.42,6.98),orange?'#fff0c5':'#ffb51c');
+        fill(ell(pupil,ey+.77*(p.dip-p.rise),4.69,5.12),black);
+        fill(ell(pupil-1.65,ey-2.48,1.29,1.34),white);
       }else{
         fill(ell(ex,ey,w,6.47),gold);fill(ell(ex+fx*.9+(g?.eyeX||0),ey+1.4*(p.dip-p.rise)+(g?.eyeY||0),w*(orange?.71:.66),4.33),black);
         if(orange&&w>3.8)fill(ell(ex-w*.2,ey-2.35,.92,1.02),white);
       }
     }
     const nose=fx*19.5;
-    if(orange&&abs(fx)<.95) {
+    if(p.frontal&&p.mew<.22&&!g?.mouth){
+      tr([fx*14,8]);
+      if(orange)fill(ell(0,2,7.2,4.5),'#ffd391');
+      fill(new Path2D('M-2.3 -.5 C-2.4 -1.8 2.4 -1.8 2.3 -.5 Q0 3.5 -2.3 -.5Z'),orange?'#613323':'#aa7778');
+      stroke(new Path2D('M-3.7 2.8 Q-1.4 4.8 0 1.5 Q1.4 4.8 3.7 2.8'),orange?'#894723':'#68515a',.9);
+      pop();
+    }else if(!p.frontal&&orange&&abs(fx)<.95) {
       if(orange&&p.mew<.26)fill(ell(nose,10,6.2,4),'#ffcc85');
       const b=path();b.moveTo(nose-2.1,7);b.quadraticCurveTo(nose,5.8,nose+2.1,7);b.quadraticCurveTo(nose,11,nose-2.1,7);
       fill(b,orange?'#55302b':'#ea9991');
@@ -443,7 +465,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
       pop()
     }
   }
-  if(fz>.15&&orange) {
+  if(!p.frontal&&fz>.15&&orange) {
     const jaw=path();jaw.ellipse(0,0,width-.2,height-1.7,0,.5,2.65);stroke(jaw,'#df7c2c',.85)
   }
   pop();

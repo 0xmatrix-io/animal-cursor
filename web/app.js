@@ -80,12 +80,12 @@ const actions=presets.map(([id,label,m,d,t])=>{
   btn.onclick=()=>demo(id);
   return {btn,c,id,label,m,d,t,caption};
 });
-function picture(c,m,d,t,skin=orange,rig=false,quantize=false,fit=shape){
+function picture(c,m,d,t,skin=orange,rig=false,quantize=false,fit=shape,tailPhase){
   const n=motions[m][1];
   if(quantize)t=clamp(Math.floor(t*n),0,n-1)/n;
   const ctx=c.getContext('2d');
   ctx.setTransform(c.width/160,0,0,c.width/160,0,0);ctx.clearRect(0,0,160,160);
-  renderers[fit](ctx,m,d,t,skin,rig);
+  renderers[fit](ctx,m,d,t,skin,rig,{tailPhase});
 }
 let distance=[7,22,40].includes(+prefs.distance)?+prefs.distance:22;
 setActive($$('[data-space]'),$('[data-space="'+distance+'"]'));
@@ -551,8 +551,12 @@ function draw(time){
   cat.style.visibility='visible';
   if(page==='play')mark(which);
   const frame=noMotion&&m==='idle'?0:Math.floor(t*motions[m][1]);
-  const key=m+'|'+frame+'|'+d+'|'+orange;
-  if(lastKey!==key){picture(cat,m,d,frame/motions[m][1]);lastKey=key}
+  const sweep=!isDog()&&d===2&&frontSweep.clips.includes(m);
+  const row=sweep&&!noMotion?Math.floor(time*frontSweep.rows/frontSweep.seconds)%frontSweep.rows:0;
+  const tailPhase=sweep?row/frontSweep.rows:undefined;
+  const sample=sweep&&m==='idle'?tailPhase:frame/motions[m][1];
+  const key=m+'|'+sample+'|'+d+'|'+orange+'|'+row;
+  if(lastKey!==key){picture(cat,m,d,sample,orange,false,false,shape,tailPhase);lastKey=key}
 }
 function loop(stamp){
   const time=stamp/1000;

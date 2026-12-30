@@ -40,7 +40,7 @@ func writeResources() {
 	ico, e := winres.NewIconFromResizedImage(load("../AppIcon.iconset/icon_256x256.png"), []int{256, 128, 64, 48, 40, 32, 24, 20, 16})
 	check(e)
 	check(rs.SetIcon(winres.ID(1), ico))
-	v := [4]uint16{1, 9, 1, 0}
+	v := [4]uint16{1, 9, 2, 0}
 	rs.SetManifest(winres.AppManifest{
 		Identity:    winres.AssemblyIdentity{Name: "AnimalCursor.Desktop", Version: v},
 		Description: "动物光标", Compatibility: winres.Win10AndAbove,
@@ -48,7 +48,7 @@ func writeResources() {
 		UseCommonControlsV6: true, LongPathAware: true,
 	})
 	ver := version.Info{FileVersion: v, ProductVersion: v}
-	for k, s := range map[string]string{"FileDescription": "动物光标 · 桌面伙伴", "ProductName": "动物光标", "InternalName": "AnimalCursor", "FileVersion": "1.9.1", "ProductVersion": "1.9.1", "OriginalFilename": "动物光标.exe"} {
+	for k, s := range map[string]string{"FileDescription": "动物光标 · 桌面伙伴", "ProductName": "动物光标", "InternalName": "AnimalCursor", "FileVersion": "1.9.2", "ProductVersion": "1.9.2", "OriginalFilename": "动物光标.exe"} {
 		check(ver.Set(0x804, k, s))
 	}
 	rs.SetVersionInfo(ver)
@@ -69,33 +69,44 @@ func writeFrames() {
 	sort.Strings(list)
 	const n = cat.Tile
 	tile := image.NewRGBA(image.Rect(0, 0, n, n))
-	count := 0
+	count, atlases := 0, 0
+	pack := func(file string, rows, columns int, key func(int, int) string) {
+		atlas := load(filepath.Join("../native-assets", file))
+		if atlas.Bounds() != image.Rect(0, 0, n*columns, n*rows) {
+			panic("图集尺寸错误 " + file)
+		}
+		for row := 0; row < rows; row++ {
+			for col := 0; col < columns; col++ {
+				draw.Draw(tile, tile.Rect, atlas, image.Pt(n*col, n*row), draw.Src)
+				pixels := tile.Pix
+				for j := 0; j < len(pixels); j += 4 {
+					pixels[j], pixels[j+2] = pixels[j+2], pixels[j]
+				}
+				entry, err := z.Create(key(row, col))
+				check(err)
+				_, err = entry.Write(pixels)
+				check(err)
+				count++
+			}
+		}
+		atlases++
+	}
 	for _, variant := range cat.Variants {
 		for _, name := range list {
-			atlas := load(filepath.Join("../native-assets", variant+"-"+name+".png"))
-			frames := cat.Clips[name].Frames
-			if atlas.Bounds() != image.Rect(0, 0, n*frames, n*8) {
-				panic("图集尺寸错误 " + variant + name)
-			}
-			for heading := 0; heading < 8; heading++ {
-				for i := 0; i < frames; i++ {
-					draw.Draw(tile, tile.Rect, atlas, image.Pt(n*i, n*heading), draw.Src)
-					pixels := tile.Pix
-					for j := 0; j < len(pixels); j += 4 {
-						pixels[j], pixels[j+2] = pixels[j+2], pixels[j]
-					}
-					entry, err := z.Create(cat.Name(variant, cat.Pose{Name: name, Heading: heading, Frame: i}))
-					check(err)
-					_, e := entry.Write(pixels)
-					check(e)
-					count++
-				}
+			base := variant + "-" + name
+			pack(base+".png", 8, cat.Clips[name].Frames, func(heading, frame int) string {
+				return cat.Name(variant, cat.Pose{Name: name, Heading: heading, Frame: frame})
+			})
+			if columns := cat.FrontColumns(variant, name); columns > 0 {
+				pack(base+"-front.png", cat.FrontPhases, columns, func(phase, frame int) string {
+					return cat.FrontName(variant, name, phase, frame)
+				})
 			}
 		}
 	}
 	check(z.Close())
 	check(out.Close())
-	fmt.Printf("Packed %d frames from %d atlases.\n", count, len(cat.Variants)*len(list))
+	fmt.Printf("Packed %d frames from %d atlases.\n", count, atlases)
 }
 
 func verify(path string) {

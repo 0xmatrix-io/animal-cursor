@@ -3,7 +3,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const browser=await chromium.launch({channel:'chrome'});
 try{
 const page=await browser.newPage();
-for(const name of ['gallop','idle','cat','puppy-motion','puppy'])await page.addScriptTag({path:'web/'+name+'.js'});
+for(const name of ['gallop','front','idle','cat','puppy-motion','puppy'])await page.addScriptTag({path:'web/'+name+'.js'});
 // Poison every cat-specific pose builder. Both dog breeds must render
 // independently, even for legacy clip names such as knead and purr.
 await page.evaluate(()=>{

@@ -841,7 +841,7 @@ function brakePose(t,slim,p,action){
     const tail=pos(f,l+fanOut*42*v,z-16*v*max(0,front)**3*(1-curl));
     p.tail[i]=blend(tail,p.tail[i],smooth(.615+.10*v,.84+.15*v,u));
   }
-  return frontCatTail(p,slim);
+  return frontCatPose(p,slim);
 }
 
 // Short ground streaks and two staggered dust puffs show the slip even
@@ -968,7 +968,7 @@ function driftPose(action,t,slim,p){
     const trailing=smooth(.72,1,u);
     p.tail[i]=project(f,l+trailing*fan*40*v,z-18*v*max(0,front)**3*trailing);
   }
-  return frontCatTail(p,slim);
+  return frontCatPose(p,slim);
 }
 
 function drawDriftTracks(ctx,p){
@@ -996,54 +996,170 @@ function drawDriftTracks(ctx,p){
   ctx.restore();
 }
 
-// Foreshortening from the front hides the tail root behind the rump. Let
-// the first bend clear the lower cheek before the narrow tip curls up.
-// Work in the projected hip plane here: spine height varies through a stride.
-function frontCatTail(p,slim){
-  const face=sin(p.angle);
-  if(face<=.74)return p;
-  const [hx,hy]=p.head,[rx,ry]=p.rear;
-  const turning=p.action==='purr',skid=p.skidPhase!==undefined;
-  // Keep the lateral whip while the pelvis swings out into profile.
-  const weight=smooth(.74,.985,face)*(1-p.seat)*(1-p.rest)*(1-p.tucked)
+// Only the head-on clips use the second clock. In the atlas the gait is
+// the column, the sweep is the row, so footsteps can speed up independently.
+const frontSweep={rows:32,seconds:2.6,clips:['idle','walk','run']};
+// The base leaves the hip, the shaft straightens and the last few vertebrae
+// flick over. The shaft turns in depth before the tip changes sides.
+function raisedFrontTail(p,slim,phase){
+  p.raisedTail=true;
+  const [rx,ry]=p.rear,[hx,hy]=p.head;
+  const a=TAU*phase,run=p.action==='run';
+  const width=slim?40:44,hip=hy+(slim?28:32);
+  const lift=smooth(.15,.83,abs(cos(a)));
+  const top=hy-mix(9,(slim?46:48)-(run?12:0),lift)+2.3*sin(2*a-.6);
+  const bow=3.5*sin(2*a)*lift;
+  const flick=3.2*sin(2*a-1.2)+1.4*cos(3*a+.7);
+  const cubic=(a,b,c,d,t)=>a*(1-t)**3+3*b*t*(1-t)**2+3*c*t*t*(1-t)+d*t**3;
+  for(let i=0;i<p.tail.length;i++){
+    const u=i/(p.tail.length-1);
+    const yaw=sin(1.04*cos(a+.22*(1-smooth(.12,.84,u))))/sin(1.04);
+    let x,y;
+    if(u<.36){
+      const t=u/.36;
+      x=cubic(0,13,width-8,width,t);
+      y=cubic(ry,hip+3,hip+7,hip-6,t);
+    }else if(u<.82){
+      const t=(u-.36)/.46;
+      x=cubic(width,width+12,width-8+bow,width+bow,t);
+      y=cubic(hip-6,hip-22,top+18,top+6,t);
+    }else{
+      const t=(u-.82)/.18;
+      x=cubic(width,width+4,width+10,width+13,t)+bow;
+      y=cubic(top+6,top-.5,top-1,top+3+flick*.64,t);
+    }
+    p.tail[i][0]=mix(rx,hx,smooth(0,.45,u))+x*yaw;
+    p.tail[i][1]=y;
+  }
+  return p;
+}
+function frontCatPose(p,slim,phase=p.t){
+  const facing=sin(p.angle);
+  if(facing<=.74)return p;
+  const {action,q,legs,head:H,rear:R,chest:C}=p;
+  const skid=p.skidPhase!==undefined,turning=action==='purr';
+  const walk=action==='walk',run=action==='run',idle=action==='idle';
+  p.frontal=facing>.99;
+  p.frontStep=p.frontal&&(walk||idle);
+  // The feet land on two tracks. Let the supporting shoulder take the
+  // weight before the next paw leaves the ground. The head follows late.
+  if(p.frontal&&!skid){
+    const stand=(1-p.seat)*(1-p.rest)*(1-p.paw)*(1-p.tucked)*(1-p.stretch);
+    const shift=walk?sin(q-.15)*2.1:idle?sin(q-.5)*1.55:0;
+    H[0]+=shift*.73;H[1]-=stand*(run?3:slim?4.2:4.5)*(1-p.rise*.85);
+    C[0]+=shift;C[1]-=stand*1.65;
+    R[0]-=shift*.42;
+    if(idle){
+      p.look=p.angle+.12*sin(q-.8);
+      p.headTilt=.105*sin(q-.65)+.085*(cos(2*q+.4)-.2);
+      H[1]+=.86*cos(2*q+.4);
+    }
+    if(walk)p.headTilt=.055*sin(q-.42);
+    if(p.frontStep)for(const l of legs){
+      const {fore,sign}=l;
+      const air=fore&&walk?max(0,cos(q+(sign>0?PI:0))):0;
+      const base=fore?C:R;
+      const spread=fore?(slim?8.25:9.15):(slim?10.2:12.6);
+      l.start[0]=base[0]+sign*(fore?8:9);
+      l.knee[0]=base[0]+sign*(spread+1.6-.65*air);
+      l.foot[0]=80+sign*(spread-1.85*air);
+      l.toe[0]=l.foot[0]+sign*.42;
+      if(fore){
+        // A listening kitten lifts one wrist briefly; the other paw stays planted.
+        const peek=idle&&sign<0?windowed(p.t,.16,.36,.49,.69):0;
+        const step=idle?sign*1.15-10*peek:0;
+        l.toe[1]+=step;l.foot[1]+=step;
+        l.toe[0]-=2.9*peek;l.knee[0]+=3.5*peek;
+        l.retract=air+peek;
+      }else{
+        l.toe[1]-=3.4;l.foot[1]-=3.4;
+      }
+    }
+  }
+  if(p.frontal&&!skid&&frontSweep.clips.includes(action))return raisedFrontTail(p,slim,phase);
+  // Keep the lateral momentum of a skid and the authored curl when asleep.
+  const [rx,ry]=R,[hx,hy]=H;
+  const weight=smooth(.74,.985,facing)*(1-p.rest)*(1-p.tucked)
     *(skid?1-smooth(6,29,abs(rx-hx)):1)
     *(skid&&!p.drift?1-smooth(.76,.96,p.skidPhase):1);
   if(!weight)return p;
-  const run=p.action==='run'?1:skid?(p.drift?1:1-smooth(.6,.95,p.skidPhase)):0;
+  const stride=skid?(p.drift?1:1-smooth(.6,.95,p.skidPhase)):0;
   const tuck=max(p.paw,p.dip,p.stretch);
-  // The tip already has momentum during a drift. Keep its original
-  // horizontal travel and lower the bend as it passes behind the body.
-  const spread=abs(p.tail.at(-1)[0]-rx);
-  const reach=(1-.90*ease(tuck))*(skid?.12+.88*smooth(4,42,spread):1);
-  const lane=min(119,max(ry+12,hy+(slim?26:31)))-run*4;
-  const swing=sin(p.q-1.28);
-  const width=(slim?34:38)+1.4*sin(p.q-.56)-run*3;
-  const end=width+15+5*swing;
-  const tip=lane-mix((slim?39:34)+3*cos(p.q-.5),18+5*sin(p.q-1),run);
-  // Cross behind the spine continuously while turning through straight on.
-  const across=turning?1-2*smooth(.03,.48,cos(p.angle)):1;
-  const bez=(a,b,c,d,t)=>a*(1-t)**3+3*b*t*(1-t)**2+3*c*t*t*(1-t)+d*t**3;
+  const span=(slim?61:64)*(1-.27*stride)*(1-.8*tuck);
+  const seated=action==='sit'||action==='load';
+  const swing=seated?q-.54*sin(q):q*motions[action][2]/frontSweep.seconds;
+  const floor=mix(min(115,max(ry+11,hy+(slim?26:30))),112,p.seat);
+  let x=rx;
   for(let i=0;i<p.tail.length;i++){
-    const u=reach*i/(p.tail.length-1);
-    let x,y;
-    if(u<.5){
-      const v=2*u;
-      x=bez(0,3,width-9,width,v);
-      y=bez(ry,lane+4,lane+6,lane-5,v);
-    }else if(u<.84){
-      const v=(u-.5)/.34;
-      x=bez(width,width+6,end-14,end-8,v);
-      y=bez(lane-5,lane-12,tip+8,tip+1,v);
-    }else{
-      const v=(u-.84)/.16;
-      x=bez(end-8,end-5,end-1,end,v);
-      y=bez(tip+1,tip-2,tip-2,tip+3-3*run,v);
-    }
+    const u=i/(p.tail.length-1);
+    // Project a chain swinging in depth. The tip follows the hip with
+    // increasing delay and settles a little later on each reversal.
+    const a=swing+1.78-1.42*u*u;
+    const yaw=1.12*sin(a)+.065*sin(2*a-.61)+.08*sin(PI*u+.4);
+    const bend=turning?-sin(1.5*PI*cos(p.angle)):sin(yaw);
+    if(i)x+=span*bend/(p.tail.length-1);
+    const wide=smooth(19,41,abs(x-hx));
+    const base=mix(ry,floor+1,smooth(0,.48,u));
+    const tip=wide*smooth(.51,.94,u)*((9-5*stride)*(1-p.seat)+4*cos(2*a-1.8));
+    const y=base+3.8*sin(PI*u)-tip+wide*2.7*smooth(.86,1,u);
     const point=p.tail[i];
-    if(!skid)point[0]=mix(point[0],rx+across*x,weight);
+    if(!skid)point[0]=mix(point[0],x,weight);
     point[1]=mix(point[1],y,weight);
   }
   return p;
+}
+
+// Draw broad cheeks, a short chin and ears whose bases follow the skull.
+// All features are in the same head-local coordinate system as the old poses.
+function kittenFrontHead(p,orange,fur,place,solid,ears){
+  const outer=new Path2D('M-24 0 C-23 -12 -14 -19 0 -19 C14 -19 23 -12 24 0 Q25 3 26 5 L23 5 Q25 8 23 9 L21 9 C17 15 10 18 0 18 C-10 18 -17 15 -21 9 L-23 9 Q-25 8 -23 5 L-26 5 Q-25 3 -24 0Z');
+  for(const s of [-1,1]){
+    const twitch=p.action==='idle'&&s>0?windowed(p.t,.21,.28,.31,.4):0;
+    const flick=(p.earSweep||0)*.9+twitch+(p.gesture?.ears||0)*.5;
+    const x=s*(20.8+3*flick+1.8*p.rest),y=-29.5+4*flick+6*p.rest+3*p.stretch+2*p.mew+1.3*s*cos(p.look);
+    const ear=new Path2D();
+    ear.moveTo(23*s,-2);
+    ear.quadraticCurveTo(24*s,-15,x+s*1.6,y+3);
+    ear.quadraticCurveTo(x,y-2,x-3.7*s,y+.4);
+    ear.quadraticCurveTo(10*s,y+4,3*s,-16);
+    ear.lineTo(12*s,0);ear.closePath();
+    solid(place(ear),fur);ears.push([x,y]);
+    const inside=new Path2D();
+    inside.moveTo(19.4*s,-10);
+    inside.quadraticCurveTo(21*s,-16,x-s*1.5,y+4.5);
+    inside.quadraticCurveTo(15*s,y+7,10*s,-15);
+    inside.closePath();
+    solid(place(inside),orange?'#db6741':'#43343c');
+  }
+  solid(place(outer),fur);
+}
+
+// The near paws are rounded at the toes, with a narrower wrist above them.
+function kittenFrontLeg(l,slim,orange,fur,deep,solid,layers,ell,stroke){
+  const {fore,sign,start,knee,toe}=l;
+  const width=fore?(slim?5.4:6.35):(slim?5.75:6.6);
+  const [x,y]=toe,s=sign*width,body=fore?fur:deep;
+  const arm=new Path2D();
+  arm.moveTo(start[0]-.43*s,start[1]-5);
+  arm.bezierCurveTo(start[0]-s,start[1]+1,knee[0]-.93*s,knee[1],x-.79*s,y);
+  arm.lineTo(x+.83*s,y);
+  arm.bezierCurveTo(x+.55*s,y-6,knee[0]+1.33*s,knee[1],start[0]+.91*s,start[1]-2);
+  arm.quadraticCurveTo(start[0]+s*.3,start[1]-6,start[0]-.43*s,start[1]-5);
+  arm.closePath();
+  solid(arm,body);
+  const lift=l.retract||0;
+  solid(ell(x,y,width*(fore?1.13:.95),fore?4.48:4.05,sign*(.08+.33*lift)),orange?(fore?'#ffcf91':'#d98b41'):body);
+  if(fore)layers.push(()=>{
+    const edge=new Path2D();
+    edge.moveTo(x-sign*width*.87,y+.2);
+    edge.quadraticCurveTo(x-sign*(width-1.1),y-6,knee[0]-s*.91,knee[1]-2);
+    stroke(edge,orange?'#d97b2b':'#383039',1.03);
+    const folds=new Path2D();
+    for(const dx of [-1.55,1.55]){
+      folds.moveTo(x+dx,y+3.9);folds.quadraticCurveTo(x+dx,y+2.7,x+dx*.8,y+1.85);
+    }
+    stroke(folds,orange?'#d69250':'#504750',1);
+  });
 }
 
 // 各动作的中文名、帧数、单轮秒数，供光标、图集、动作台和桌面版共用。
@@ -1066,7 +1182,7 @@ const smooth=(a,b,t)=>ease((t-a)/(b-a));
 const windowed=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
 
 // 猫的关节在身体局部坐标中运动。轴向分别为朝向、左右和离地高度。
-function catPose(action,dir,t) {
+function catPose(action,dir,t,tailPhase=t) {
   if(['groom','scratch','watch','knead','yawn'].includes(action)){
     const base=catPose('sit',dir,1+t);
     base.look-=.22*sin(base.q);
@@ -1237,12 +1353,12 @@ function catPose(action,dir,t) {
     legs.push({lifted,start,knee,foot,toe,fore,near:-side*sign>.01||abs(side)<.01&&front>0&&fore,raise,sign,depth:x*front-y*side});
   }
   legs.sort((a,b)=>a.depth-b.depth);
-  return frontCatTail({target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
-      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex},false);
+  return frontCatPose({target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
+      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex},false,tailPhase);
 }
 
 function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
-  const p=catPose(action,dir,t);
+  const p=catPose(action,dir,t,opts.tailPhase);
   const {q,head:H,headTilt,legs,chest,rear,tail,seat,rest,side,front,zoom,roll}=p;
   const g=p.gesture,braking=action==='brake'||action==='brakeRight';
   const fur=orange?'#f59839':'#101012', deep=orange?'#d77522':'#292627', trim=orange?'#bc5419':'#252529';
@@ -1287,6 +1403,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   function solid(b,c){outlines.push(b);layers.push(()=>fill(b,c))}
   function limb(leg){
     if(leg.gesture)return;
+    if(p.frontStep)return kittenFrontLeg(leg,false,orange,fur,deep,solid,layers,ell,stroke);
     const {start,knee,foot,toe,near,raise,fore}=leg, color=near||raise?fur:deep;
     // 前臂和小腿的内外弧单独拟合，肘膝向相反方向折叠，腕部收细。
     if(p.drift||action==='run'||(braking&&t<.88)){
@@ -1383,6 +1500,11 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     })
   }
   if(rest<.45)drawTail();
+  // Keep the contour of the ears and cheeks in front of the passing tail.
+  // Paint it before the body so the chin still blends into the chest.
+  if(p.raisedTail&&opts.outline!==false)layers.push(()=>{
+    for(let i=headStart;i<outlines.length;i++)stroke(outlines[i],white,opts.outline||4.4);
+  });
   legs.filter(leg=>!leg.near&&!leg.raise).forEach(limb);
   // 连续的背线、胸腔、腹线和后腰。奔跑收腿时拱背，腾身时拉长。
   const span=hypot(chest[1]-rear[1],chest[0]-rear[0]);
@@ -1437,25 +1559,30 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   const headMatrix=new DOMMatrix().translate(...H).rotate(headTilt*180/PI).scale(headScale);
   function place(b){const m=path();m.addPath(b,headMatrix);return m}
   const profile=abs(fx)>.87,fac=fx<0?-1:1;
-  let skull;
-  if(profile){
-    const face=new Path2D('M-21 0C-21 -13 -12 -20 0 -19.5C10 -19 18 -12 19 0C19 6 25 3 23 9Q20 18 4 18C-8 18 -14 16 -19 10Q-23 8 -20 6Q-24 4 -21 0Z');
-    skull=path();skull.addPath(face,new DOMMatrix().scale(fac,1));
+  const headStart=outlines.length;
+  if(p.frontal){
+    kittenFrontHead(p,orange,fur,place,solid,ears);
   }else{
-    skull=new Path2D('M-22.4 1 C-22.4 -11 -14 -18.2 0 -18.2 C14 -18.2 22.4 -11 22.4 1 Q24.6 4 22.1 5.7 Q23.5 8.4 20 9.2 C16 15.9 7.8 18.6 0 18.6 C-7.8 18.6 -16 15.9 -20 9.2 Q-23.5 8.4 -22.1 5.7 Q-24.6 4 -22.4 1 Z');
+    let skull;
+    if(profile){
+      const face=new Path2D('M-21 0C-21 -13 -12 -20 0 -19.5C10 -19 18 -12 19 0C19 6 25 3 23 9Q20 18 4 18C-8 18 -14 16 -19 10Q-23 8 -20 6Q-24 4 -21 0Z');
+      skull=path();skull.addPath(face,new DOMMatrix().scale(fac,1));
+    }else{
+      skull=new Path2D('M-22.4 1 C-22.4 -11 -14 -18.2 0 -18.2 C14 -18.2 22.4 -11 22.4 1 Q24.6 4 22.1 5.7 Q23.5 8.4 20 9.2 C16 15.9 7.8 18.6 0 18.6 C-7.8 18.6 -16 15.9 -20 9.2 Q-23.5 8.4 -22.1 5.7 Q-24.6 4 -22.4 1 Z');
+    }
+    for(const sign of [-1,1]){
+      const twitch=p.earSweep?p.earSweep*.52:g?g.ears*(sign===-g.dir?1:.53):(action==='idle'||action==='sit')&&sign===1?windowed(t,.26,.34,.39,.49):0;
+      const dx=(action==='run'?-fx*4.6:-fx*4*(p.earSweep||0))+sign*(profile?7.5:16.8)-fx*2+sign*(rest*4+p.bliss*1.1+twitch*3);
+      const dy=(action==='run'?1.2*abs(fx):0)+(profile?-30.9:-30.2)+(sign===-1?-1.1:1)+rest*8+twitch*5+p.stretch*4+p.mew*3.8;
+      const b=path();b.moveTo(sign*(profile?16:21),-4);
+      b.quadraticCurveTo(sign*(profile?17:25),-16,dx+sign*2.6,dy+3.3);
+      b.quadraticCurveTo(dx,dy-2.6,dx-sign*3,dy+1.6);
+      b.quadraticCurveTo(dx-sign*8,-27,profile?-sign*5:sign*.9,-14);
+      b.lineTo(sign*2,-5);b.closePath();ears.push([dx,dy]);
+      solid(place(b),profile&&sign*fx>0?deep:fur);
+    }
+    solid(place(skull),fur);
   }
-  for(const sign of [-1,1]){
-    const twitch=p.earSweep?p.earSweep*.52:g?g.ears*(sign===-g.dir?1:.53):(action==='idle'||action==='sit')&&sign===1?windowed(t,.26,.34,.39,.49):0;
-    const dx=(action==='run'?-fx*4.6:-fx*4*(p.earSweep||0))+sign*(profile?7.5:16.8)-fx*2+sign*(rest*4+p.bliss*1.1+twitch*3);
-    const dy=(action==='run'?1.2*abs(fx):0)+(profile?-30.9:-30.2)+(sign===-1?-1.1:1)+rest*8+twitch*5+p.stretch*4+p.mew*3.8;
-    const b=path();b.moveTo(sign*(profile?16:21),-4);
-    b.quadraticCurveTo(sign*(profile?17:25),-16,dx+sign*2.6,dy+3.3);
-    b.quadraticCurveTo(dx,dy-2.6,dx-sign*3,dy+1.6);
-    b.quadraticCurveTo(dx-sign*8,-27,profile?-sign*5:sign*.9,-14);
-    b.lineTo(sign*2,-5);b.closePath();ears.push([dx,dy]);
-    solid(place(b),profile&&sign*fx>0?deep:fur);
-  }
-  solid(place(skull),fur);
   if(opts.outline!==false){
     ctx.strokeStyle=white;ctx.fillStyle=white;ctx.lineWidth=opts.outline||4.4;
     for(const b of outlines){ctx.stroke(b);ctx.fill(b)}
@@ -1463,7 +1590,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   layers.forEach(run=>run());
   tr(H,headTilt,headScale);
   // 脸部视角随身体旋转，侧面只露出一只眼睛。
-  if(fz>-.38&&orange&&!profile){
+  if(!p.frontal&&fz>-.38&&orange&&!profile){
     for(const [i,[x,y]] of ears.entries()){
       const s=i?1:-1;
       if(fz<.25&&fx*s<0)continue;
@@ -1486,7 +1613,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     const faceCenter=fx*(profile?12.8:11.95);
     for(const sign of [-1,1]){
       if(abs(fx)>.87&&sign*fx>0)continue;
-      const ex=faceCenter+sign*(9.05*max(.055,fz)),ey=1.55-p.mew*3-p.rise*1.8+p.dip*2+(g?.eyeY||0);
+      const ex=p.frontal?fx*11+sign*10.45:faceCenter+sign*(9.05*max(.055,fz)),ey=(p.frontal?.65:1.55)-p.mew*3-p.rise*1.8+p.dip*2+(g?.eyeY||0);
       const w=6.66*max(.48,1-.29*fx*fx-.26*max(0,sign*fx));
       if(closed){
         const arc=path();arc.moveTo(ex-w*.83,ey);
@@ -1501,13 +1628,24 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
           spiral.lineTo(cos(a)*r,sin(a)*r);
         }
         stroke(spiral,orange?'#512512':'#ffc334',2.24);pop()
+      }else if(p.frontal){
+        const pupil=ex+fx*.85+(g?.eyeX||0);
+        fill(ell(ex,ey,6.42,6.98),orange?'#fff0c5':'#ffb51c');
+        fill(ell(pupil,ey+.77*(p.dip-p.rise),4.69,5.12),black);
+        fill(ell(pupil-1.65,ey-2.48,1.29,1.34),white);
       }else{
         fill(ell(ex,ey,w,6.92),gold);fill(ell(ex+fx*.73+(g?.eyeX||0),ey+1.4*(p.dip-p.rise)+(g?.eyeY||0),w*(orange?.71:.673),4.67),black);
         if(orange&&w>3.8)fill(ell(ex-w*.2,ey-2.35,.92,1.02),white);
       }
     }
     const nose=fx*19.5;
-    if(orange&&abs(fx)<.95) {
+    if(p.frontal&&p.mew<.22&&!g?.mouth){
+      tr([fx*14,8]);
+      if(orange)fill(ell(0,2,7.2,4.5),'#ffd391');
+      fill(new Path2D('M-2.3 -.5 C-2.4 -1.8 2.4 -1.8 2.3 -.5 Q0 3.5 -2.3 -.5Z'),orange?'#613323':'#aa7778');
+      stroke(new Path2D('M-3.7 2.8 Q-1.4 4.8 0 1.5 Q1.4 4.8 3.7 2.8'),orange?'#894723':'#68515a',.9);
+      pop();
+    }else if(!p.frontal&&orange&&abs(fx)<.95) {
       if(orange&&p.mew<.26)fill(ell(nose,10,6.2,4),'#ffcc85');
       const b=path();b.moveTo(nose-2.1,7);b.quadraticCurveTo(nose,5.8,nose+2.1,7);b.quadraticCurveTo(nose,11,nose-2.1,7);
       fill(b,orange?'#55302b':'#ea9991');
@@ -1519,7 +1657,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
       pop()
     }
   }
-  if(fz>.15&&orange) {
+  if(!p.frontal&&fz>.15&&orange) {
     const jaw=path();jaw.ellipse(0,0,width-.2,height-1.7,0,.5,2.65);stroke(jaw,'#df7c2c',.85)
   }
   pop();
@@ -2265,7 +2403,7 @@ const smooth=(a,b,t)=>ease((t-a)/(b-a));
 const windowed=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
 
 // 猫的关节在身体局部坐标中运动。轴向分别为朝向、左右和离地高度。
-function catPose(action,dir,t) {
+function catPose(action,dir,t,tailPhase=t) {
   if(['groom','scratch','watch','knead','yawn'].includes(action)){
     const base=catPose('sit',dir,1+t);
     base.look-=.22*sin(base.q);
@@ -2423,12 +2561,12 @@ function catPose(action,dir,t) {
     legs.push({start,knee,foot,toe,fore,near:-side*sign>.01||abs(side)<.01&&front>0&&fore,raise,sign,depth:x*front-y*side});
   }
   legs.sort((a,b)=>a.depth-b.depth);
-  return frontCatTail({target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
-      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex},true);
+  return frontCatPose({target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
+      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex},true,tailPhase);
 }
 
 function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
-  const p=catPose(action,dir,t);
+  const p=catPose(action,dir,t,opts.tailPhase);
   const {q,head:H,headTilt,legs,chest,rear,tail,seat,rest,side,front,zoom,roll}=p;
   const g=p.gesture,braking=action==='brake'||action==='brakeRight';
   const fur=orange?'#f59839':'#101012', deep=orange?'#d77522':'#292627', trim=orange?'#bc5419':'#252529';
@@ -2473,6 +2611,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   function solid(b,c){outlines.push(b);layers.push(()=>fill(b,c))}
   function limb(leg){
     if(leg.gesture)return;
+    if(p.frontStep)return kittenFrontLeg(leg,true,orange,fur,deep,solid,layers,ell,stroke);
     const {start,knee,foot,toe,near,raise,fore}=leg, color=near||raise?fur:deep;
     // 前臂和小腿的内外弧单独拟合，肘膝向相反方向折叠，腕部收细。
     if(p.drift||action==='run'||(braking&&t<.88)){
@@ -2556,6 +2695,11 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     })
   }
   if(rest<.45)drawTail();
+  // Keep the contour of the ears and cheeks in front of the passing tail.
+  // Paint it before the body so the chin still blends into the chest.
+  if(p.raisedTail&&opts.outline!==false)layers.push(()=>{
+    for(let i=headStart;i<outlines.length;i++)stroke(outlines[i],white,opts.outline||4.4);
+  });
   legs.filter(leg=>!leg.near&&!leg.raise).forEach(limb);
   // 连续的背线、胸腔、腹线和后腰。奔跑收腿时拱背，腾身时拉长。
   const span=hypot(chest[1]-rear[1],chest[0]-rear[0]);
@@ -2608,25 +2752,30 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   const headMatrix=new DOMMatrix().translate(...H).rotate(headTilt*180/PI).scale(headScale);
   function place(b){const m=path();m.addPath(b,headMatrix);return m}
   const profile=abs(fx)>.87,fac=fx<0?-1:1;
-  let skull;
-  if(profile){
-    const face=new Path2D('M-21 0C-21 -13 -12 -20 0 -19.5C10 -19 18 -12 19 0C19 6 25 3 23 9Q20 18 4 18C-9 18 -21 13 -21 0Z');
-    skull=path();skull.addPath(face,new DOMMatrix().scale(fac,1));
+  const headStart=outlines.length;
+  if(p.frontal){
+    kittenFrontHead(p,orange,fur,place,solid,ears);
   }else{
-    skull=new Path2D('M-22.4 1 C-22.4 -11 -14 -18.2 0 -18.2 C14 -18.2 22.4 -11 22.4 1 Q24.6 4 22.1 5.7 Q23.5 8.4 20 9.2 C16 15.9 7.8 18.6 0 18.6 C-7.8 18.6 -16 15.9 -20 9.2 Q-23.5 8.4 -22.1 5.7 Q-24.6 4 -22.4 1 Z');
+    let skull;
+    if(profile){
+      const face=new Path2D('M-21 0C-21 -13 -12 -20 0 -19.5C10 -19 18 -12 19 0C19 6 25 3 23 9Q20 18 4 18C-9 18 -21 13 -21 0Z');
+      skull=path();skull.addPath(face,new DOMMatrix().scale(fac,1));
+    }else{
+      skull=new Path2D('M-22.4 1 C-22.4 -11 -14 -18.2 0 -18.2 C14 -18.2 22.4 -11 22.4 1 Q24.6 4 22.1 5.7 Q23.5 8.4 20 9.2 C16 15.9 7.8 18.6 0 18.6 C-7.8 18.6 -16 15.9 -20 9.2 Q-23.5 8.4 -22.1 5.7 Q-24.6 4 -22.4 1 Z');
+    }
+    for(const sign of [-1,1]){
+      const twitch=p.earSweep?p.earSweep*.52:g?g.ears*(sign===-g.dir?1:.53):(action==='idle'||action==='sit')&&sign===1?windowed(t,.26,.34,.39,.49):0;
+      const dx=(action==='run'?-fx*4.6:-fx*4*(p.earSweep||0))+sign*(profile?6.5:17.3)-fx*2+sign*(rest*4+p.bliss*1.1+twitch*3);
+      const dy=(action==='run'?1.2*abs(fx):0)+(profile?-34:-32.5)+(sign===-1?-1.1:1)+rest*8+twitch*5+p.stretch*4+p.mew*3.8;
+      const b=path();b.moveTo(sign*(profile?16:21),-4);
+      b.quadraticCurveTo(sign*(profile?17:25),-16,dx+sign*2.6,dy+3.3);
+      b.quadraticCurveTo(dx,dy-2.6,dx-sign*3,dy+1.6);
+      b.quadraticCurveTo(dx-sign*8,-27,profile?-sign*5:sign*.9,-14);
+      b.lineTo(sign*2,-5);b.closePath();ears.push([dx,dy]);
+      solid(place(b),profile&&sign*fx>0?deep:fur);
+    }
+    solid(place(skull),fur);
   }
-  for(const sign of [-1,1]){
-    const twitch=p.earSweep?p.earSweep*.52:g?g.ears*(sign===-g.dir?1:.53):(action==='idle'||action==='sit')&&sign===1?windowed(t,.26,.34,.39,.49):0;
-    const dx=(action==='run'?-fx*4.6:-fx*4*(p.earSweep||0))+sign*(profile?6.5:17.3)-fx*2+sign*(rest*4+p.bliss*1.1+twitch*3);
-    const dy=(action==='run'?1.2*abs(fx):0)+(profile?-34:-32.5)+(sign===-1?-1.1:1)+rest*8+twitch*5+p.stretch*4+p.mew*3.8;
-    const b=path();b.moveTo(sign*(profile?16:21),-4);
-    b.quadraticCurveTo(sign*(profile?17:25),-16,dx+sign*2.6,dy+3.3);
-    b.quadraticCurveTo(dx,dy-2.6,dx-sign*3,dy+1.6);
-    b.quadraticCurveTo(dx-sign*8,-27,profile?-sign*5:sign*.9,-14);
-    b.lineTo(sign*2,-5);b.closePath();ears.push([dx,dy]);
-    solid(place(b),profile&&sign*fx>0?deep:fur);
-  }
-  solid(place(skull),fur);
   if(opts.outline!==false){
     ctx.strokeStyle=white;ctx.fillStyle=white;ctx.lineWidth=opts.outline||4.4;
     for(const b of outlines){ctx.stroke(b);ctx.fill(b)}
@@ -2634,7 +2783,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
   layers.forEach(run=>run());
   tr(H,headTilt,headScale);
   // 脸部视角随身体旋转，侧面只露出一只眼睛。
-  if(fz>-.38&&orange&&!profile){
+  if(!p.frontal&&fz>-.38&&orange&&!profile){
     for(const [i,[x,y]] of ears.entries()){
       const s=i?1:-1;
       if(fz<.25&&fx*s<0)continue;
@@ -2657,7 +2806,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     const faceCenter=fx*(profile?12.3:14.5);
     for(const sign of [-1,1]){
       if(abs(fx)>.87&&sign*fx>0)continue;
-      const ex=faceCenter+sign*(8.9*max(.055,fz)),ey=2.2-p.mew*3-p.rise*1.8+p.dip*2+(g?.eyeY||0);
+      const ex=p.frontal?fx*11+sign*10.45:faceCenter+sign*(8.9*max(.055,fz)),ey=(p.frontal?.65:2.2)-p.mew*3-p.rise*1.8+p.dip*2+(g?.eyeY||0);
       const w=6.35*max(.45,1-.37*fx*fx-.41*max(0,sign*fx));
       if(closed){
         const arc=path();arc.moveTo(ex-w*.83,ey);
@@ -2672,13 +2821,24 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
           spiral.lineTo(cos(a)*r,sin(a)*r);
         }
         stroke(spiral,orange?'#512512':'#ffc334',2.24);pop()
+      }else if(p.frontal){
+        const pupil=ex+fx*.85+(g?.eyeX||0);
+        fill(ell(ex,ey,6.42,6.98),orange?'#fff0c5':'#ffb51c');
+        fill(ell(pupil,ey+.77*(p.dip-p.rise),4.69,5.12),black);
+        fill(ell(pupil-1.65,ey-2.48,1.29,1.34),white);
       }else{
         fill(ell(ex,ey,w,6.47),gold);fill(ell(ex+fx*.9+(g?.eyeX||0),ey+1.4*(p.dip-p.rise)+(g?.eyeY||0),w*(orange?.71:.66),4.33),black);
         if(orange&&w>3.8)fill(ell(ex-w*.2,ey-2.35,.92,1.02),white);
       }
     }
     const nose=fx*19.5;
-    if(orange&&abs(fx)<.95) {
+    if(p.frontal&&p.mew<.22&&!g?.mouth){
+      tr([fx*14,8]);
+      if(orange)fill(ell(0,2,7.2,4.5),'#ffd391');
+      fill(new Path2D('M-2.3 -.5 C-2.4 -1.8 2.4 -1.8 2.3 -.5 Q0 3.5 -2.3 -.5Z'),orange?'#613323':'#aa7778');
+      stroke(new Path2D('M-3.7 2.8 Q-1.4 4.8 0 1.5 Q1.4 4.8 3.7 2.8'),orange?'#894723':'#68515a',.9);
+      pop();
+    }else if(!p.frontal&&orange&&abs(fx)<.95) {
       if(orange&&p.mew<.26)fill(ell(nose,10,6.2,4),'#ffcc85');
       const b=path();b.moveTo(nose-2.1,7);b.quadraticCurveTo(nose,5.8,nose+2.1,7);b.quadraticCurveTo(nose,11,nose-2.1,7);
       fill(b,orange?'#55302b':'#ea9991');
@@ -2690,7 +2850,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
       pop()
     }
   }
-  if(fz>.15&&orange) {
+  if(!p.frontal&&fz>.15&&orange) {
     const jaw=path();jaw.ellipse(0,0,width-.2,height-1.7,0,.5,2.65);stroke(jaw,'#df7c2c',.85)
   }
   pop();
@@ -3410,12 +3570,12 @@ const actions=presets.map(([id,label,m,d,t])=>{
   btn.onclick=()=>demo(id);
   return {btn,c,id,label,m,d,t,caption};
 });
-function picture(c,m,d,t,skin=orange,rig=false,quantize=false,fit=shape){
+function picture(c,m,d,t,skin=orange,rig=false,quantize=false,fit=shape,tailPhase){
   const n=motions[m][1];
   if(quantize)t=clamp(Math.floor(t*n),0,n-1)/n;
   const ctx=c.getContext('2d');
   ctx.setTransform(c.width/160,0,0,c.width/160,0,0);ctx.clearRect(0,0,160,160);
-  renderers[fit](ctx,m,d,t,skin,rig);
+  renderers[fit](ctx,m,d,t,skin,rig,{tailPhase});
 }
 let distance=[7,22,40].includes(+prefs.distance)?+prefs.distance:22;
 setActive($$('[data-space]'),$('[data-space="'+distance+'"]'));
@@ -3881,8 +4041,12 @@ function draw(time){
   cat.style.visibility='visible';
   if(page==='play')mark(which);
   const frame=noMotion&&m==='idle'?0:Math.floor(t*motions[m][1]);
-  const key=m+'|'+frame+'|'+d+'|'+orange;
-  if(lastKey!==key){picture(cat,m,d,frame/motions[m][1]);lastKey=key}
+  const sweep=!isDog()&&d===2&&frontSweep.clips.includes(m);
+  const row=sweep&&!noMotion?Math.floor(time*frontSweep.rows/frontSweep.seconds)%frontSweep.rows:0;
+  const tailPhase=sweep?row/frontSweep.rows:undefined;
+  const sample=sweep&&m==='idle'?tailPhase:frame/motions[m][1];
+  const key=m+'|'+sample+'|'+d+'|'+orange+'|'+row;
+  if(lastKey!==key){picture(cat,m,d,sample,orange,false,false,shape,tailPhase);lastKey=key}
 }
 function loop(stamp){
   const time=stamp/1000;

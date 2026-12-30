@@ -26,11 +26,12 @@ for (const fit of selected.length?selected:fits) {
 const dog=fit==='puppy'||fit==='golden';
 await p.goto('about:blank');
 await p.addScriptTag({path:'web/gallop.js'});
+await p.addScriptTag({path:'web/front.js'});
 await p.addScriptTag({path:'web/idle.js'});
 await p.addScriptTag({path:fit==='slim'?'web/slim.js':'web/cat.js'});
 if(dog)await p.addScriptTag({path:'web/puppy-motion.js'});
 if(dog)await p.addScriptTag({path:'web/puppy.js'});
-const acts=await p.evaluate(()=>Object.keys(motions));
+const [acts,sweep]=await p.evaluate(()=>[Object.keys(motions),frontSweep.clips]);
 for(const orange of [false,true])for(const action of acts){
  if(process.argv.includes('--idle')&&!['groom','scratch','watch','knead','yawn'].includes(action))continue;
  if(process.argv.includes('--drift')&&!['driftLeft','driftRight'].includes(action))continue;
@@ -39,31 +40,40 @@ for(const orange of [false,true])for(const action of acts){
  if(process.argv.includes('--dizzy')&&action!=='fall')continue;
  if(process.argv.includes('--wheel')&&!['scrollUp','scrollDown'].includes(action))continue;
  if(process.argv.includes('--clicks')&&!['left','right','both'].includes(action))continue;
- const {url,cuts}=await p.evaluate(({orange,action,fit})=>{
-  const paint=fit==='golden'?renderGolden:fit==='puppy'?renderPuppy:renderCat;
-  const total=motions[action][1],s=160;
-  const c=document.createElement('canvas'); c.width=total*s;c.height=8*s;
-  const ctx=c.getContext('2d',{willReadFrequently:true});
-  const tile=document.createElement('canvas');tile.width=tile.height=s;const d=tile.getContext('2d',{willReadFrequently:true});
-  const cuts=[];
-  for(let dir=0;dir<8;dir++)for(let i=0;i<total;i++){
-    d.clearRect(0,0,s,s);paint(d,action,dir,i/total,orange);
-    ctx.drawImage(tile,i*s,dir*s);
-    const {data}=d.getImageData(0,0,s,s);
-    let cut=['top','bottom','left','right'].filter((_,edge)=>{
-      for(let n=0;n<s;n++){
-        const idx=[n,s*(s-1)+n,n*s,n*s+s-1][edge]*4+3;
-        if(data[idx]>100)return true;
-      }
-    });
-    if(cut.length)cuts.push([dir,i,cut]);
-  }
-  return {url:c.toDataURL('image/png').split(',')[1],cuts};
- },{orange,action,fit});
- console.log(fit,orange,action,cuts.length,cuts.slice(0,3));
- if(cuts.length)throw Error('Animation clipped: '+action);
- const png=Buffer.from(url,'base64');
- fs.writeFileSync('native-assets/'+(fit==='round'?'':fit+'-')+(orange?'orange':'black')+'-'+action+'.png',dog?packSheet(png):png);
+ // A compact set of extra rows decouples the front tail from the gait
+ // clock. Other directions and species still use the ordinary atlas.
+ for(const extra of !dog&&sweep.includes(action)?[false,true]:[false]){
+  const {url,cuts}=await p.evaluate(({orange,action,fit,extra})=>{
+   const paint=fit==='golden'?renderGolden:fit==='puppy'?renderPuppy:renderCat;
+   const total=extra&&action==='idle'?1:motions[action][1],s=160;
+   const rows=extra?frontSweep.rows:8;
+   const c=document.createElement('canvas'); c.width=total*s;c.height=rows*s;
+   const ctx=c.getContext('2d',{willReadFrequently:true});
+   const tile=document.createElement('canvas');tile.width=tile.height=s;const d=tile.getContext('2d',{willReadFrequently:true});
+   const cuts=[];
+   for(let dir=0;dir<rows;dir++)for(let i=0;i<total;i++){
+     d.clearRect(0,0,s,s);
+     if(extra){
+       const tailPhase=dir/rows;
+       paint(d,action,2,action==='idle'?tailPhase:i/total,orange,false,{tailPhase});
+     }else paint(d,action,dir,i/total,orange);
+     ctx.drawImage(tile,i*s,dir*s);
+     const {data}=d.getImageData(0,0,s,s);
+     let cut=['top','bottom','left','right'].filter((_,edge)=>{
+       for(let n=0;n<s;n++){
+         const idx=[n,s*(s-1)+n,n*s,n*s+s-1][edge]*4+3;
+         if(data[idx]>100)return true;
+       }
+     });
+     if(cut.length)cuts.push([dir,i,cut]);
+   }
+   return {url:c.toDataURL('image/png').split(',')[1],cuts};
+  },{orange,action,fit,extra});
+  console.log(fit,orange,action+(extra?'-front':''),cuts.length,cuts.slice(0,3));
+  if(cuts.length)throw Error('Animation clipped: '+action);
+  const png=Buffer.from(url,'base64');
+  fs.writeFileSync('native-assets/'+(fit==='round'?'':fit+'-')+(orange?'orange':'black')+'-'+action+(extra?'-front':'')+'.png',packSheet(png));
+ }
 }
 }
 await b.close()})().catch(e=>{console.error(e);process.exit(1)})

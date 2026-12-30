@@ -115,39 +115,47 @@ func TestAllFrames(t *testing.T) {
 	}
 	out := make([]byte, Tile*Tile*4)
 	count := 0
+	checkTile := func(key string) {
+		if err := cache.DrawKey(key, out, Tile); err != nil {
+			t.Fatal(err)
+		}
+		opaque := 0
+		for j := 0; j < len(out); j += 4 {
+			a := out[j+3]
+			if out[j] > a || out[j+1] > a || out[j+2] > a {
+				t.Fatal("DIB must use premultiplied alpha", key)
+			}
+			if a > 200 {
+				opaque++
+			}
+		}
+		if opaque < 400 || opaque > Tile*Tile/2 || out[3] != 0 {
+			t.Fatal("damaged tile", key, opaque)
+		}
+		count++
+	}
 	for _, variant := range Variants {
 		for name, seq := range Clips {
 			for i := 0; i < seq.Frames; i++ {
 				for d := 0; d < 8; d++ {
-					pose := Pose{name, d, i}
-					if e = cache.Draw(variant, pose, out, Tile); e != nil {
-						t.Fatal(e)
-					}
-					opaque := 0
-					for j := 0; j < len(out); j += 4 {
-						a := out[j+3]
-						if out[j] > a || out[j+1] > a || out[j+2] > a {
-							t.Fatal("DIB must use premultiplied alpha")
-						}
-						if a > 200 {
-							opaque++
-						}
-					}
-					if opaque < 400 || opaque > Tile*Tile/2 || out[3] != 0 {
-						t.Fatal("damaged tile", variant, pose, opaque)
-					}
-					count++
+					checkTile(Name(variant, Pose{name, d, i}))
+				}
+			}
+			for col := 0; col < FrontColumns(variant, name); col++ {
+				for phase := 0; phase < FrontPhases; phase++ {
+					checkTile(FrontName(variant, name, phase, col))
 				}
 			}
 		}
 	}
-	if count != 37120 || count != len(cache.entries) {
-		t.Fatalf("expected 37120 unique tiles, got %d from %d entries", count, len(cache.entries))
+	if count != 40832 || count != len(cache.entries) {
+		t.Fatalf("expected 40832 unique tiles, got %d from %d entries", count, len(cache.entries))
 	}
 	for _, shape := range []string{"round", "slim", "puppy", "golden"} {
 		for _, side := range []int{58, 82, 114, 164, 228} {
 			px := make([]byte, side*side*4)
-			if e = cache.Draw(Variant("orange", shape), Pose{"idle", 2, 0}, px, side); e != nil {
+			key := DisplayName(Variant("orange", shape), Pose{"idle", 2, 0}, 1.3)
+			if e = cache.DrawKey(key, px, side); e != nil {
 				t.Fatal(e)
 			}
 			center := (side*side/2 + side/2) * 4

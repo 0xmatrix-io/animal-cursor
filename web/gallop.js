@@ -146,7 +146,7 @@ function brakePose(t,slim,p,action){
     const tail=pos(f,l+fanOut*42*v,z-16*v*max(0,front)**3*(1-curl));
     p.tail[i]=blend(tail,p.tail[i],smooth(.615+.10*v,.84+.15*v,u));
   }
-  return frontCatTail(p,slim);
+  return frontCatPose(p,slim);
 }
 
 // Short ground streaks and two staggered dust puffs show the slip even
@@ -273,7 +273,7 @@ function driftPose(action,t,slim,p){
     const trailing=smooth(.72,1,u);
     p.tail[i]=project(f,l+trailing*fan*40*v,z-18*v*max(0,front)**3*trailing);
   }
-  return frontCatTail(p,slim);
+  return frontCatPose(p,slim);
 }
 
 function drawDriftTracks(ctx,p){
@@ -299,54 +299,4 @@ function drawDriftTracks(ctx,p){
     ctx.lineWidth=2;ctx.strokeStyle='#ab8b62';ctx.stroke(trace);
   }
   ctx.restore();
-}
-
-// Foreshortening from the front hides the tail root behind the rump. Let
-// the first bend clear the lower cheek before the narrow tip curls up.
-// Work in the projected hip plane here: spine height varies through a stride.
-function frontCatTail(p,slim){
-  const face=sin(p.angle);
-  if(face<=.74)return p;
-  const [hx,hy]=p.head,[rx,ry]=p.rear;
-  const turning=p.action==='purr',skid=p.skidPhase!==undefined;
-  // Keep the lateral whip while the pelvis swings out into profile.
-  const weight=smooth(.74,.985,face)*(1-p.seat)*(1-p.rest)*(1-p.tucked)
-    *(skid?1-smooth(6,29,abs(rx-hx)):1)
-    *(skid&&!p.drift?1-smooth(.76,.96,p.skidPhase):1);
-  if(!weight)return p;
-  const run=p.action==='run'?1:skid?(p.drift?1:1-smooth(.6,.95,p.skidPhase)):0;
-  const tuck=max(p.paw,p.dip,p.stretch);
-  // The tip already has momentum during a drift. Keep its original
-  // horizontal travel and lower the bend as it passes behind the body.
-  const spread=abs(p.tail.at(-1)[0]-rx);
-  const reach=(1-.90*ease(tuck))*(skid?.12+.88*smooth(4,42,spread):1);
-  const lane=min(119,max(ry+12,hy+(slim?26:31)))-run*4;
-  const swing=sin(p.q-1.28);
-  const width=(slim?34:38)+1.4*sin(p.q-.56)-run*3;
-  const end=width+15+5*swing;
-  const tip=lane-mix((slim?39:34)+3*cos(p.q-.5),18+5*sin(p.q-1),run);
-  // Cross behind the spine continuously while turning through straight on.
-  const across=turning?1-2*smooth(.03,.48,cos(p.angle)):1;
-  const bez=(a,b,c,d,t)=>a*(1-t)**3+3*b*t*(1-t)**2+3*c*t*t*(1-t)+d*t**3;
-  for(let i=0;i<p.tail.length;i++){
-    const u=reach*i/(p.tail.length-1);
-    let x,y;
-    if(u<.5){
-      const v=2*u;
-      x=bez(0,3,width-9,width,v);
-      y=bez(ry,lane+4,lane+6,lane-5,v);
-    }else if(u<.84){
-      const v=(u-.5)/.34;
-      x=bez(width,width+6,end-14,end-8,v);
-      y=bez(lane-5,lane-12,tip+8,tip+1,v);
-    }else{
-      const v=(u-.84)/.16;
-      x=bez(end-8,end-5,end-1,end,v);
-      y=bez(tip+1,tip-2,tip-2,tip+3-3*run,v);
-    }
-    const point=p.tail[i];
-    if(!skid)point[0]=mix(point[0],rx+across*x,weight);
-    point[1]=mix(point[1],y,weight);
-  }
-  return p;
 }

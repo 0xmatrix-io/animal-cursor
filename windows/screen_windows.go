@@ -140,15 +140,14 @@ func (s *surface) reset(n int32) error {
 }
 
 type overlay struct {
-	hwnd    uintptr
-	display desktop
-	place   cat.Placement
-	surface surface
-	atlas   *cat.Frames
-	visible bool
-	pose    cat.Pose
-	variant string
-	origin  cat.Point
+	hwnd     uintptr
+	display  desktop
+	place    cat.Placement
+	surface  surface
+	atlas    *cat.Frames
+	visible  bool
+	frameKey string
+	origin   cat.Point
 }
 
 func (w *overlay) create(instance uintptr) error {
@@ -183,16 +182,17 @@ func (w *overlay) show(p cat.Point, pose cat.Pose, prefs settings) error {
 	n = max(32, min(n, 480))
 	w.place.Scale = w.display.scale
 	gap := cat.FollowDistance(prefs.Distance, w.display.scale)
-	origin, pose := w.place.Locate(p, w.display.area, n, pose, gap, now())
-	variant := cat.Variant(prefs.Coat, prefs.Shape)
-	changed := n != w.surface.side || pose != w.pose || variant != w.variant || !w.visible
+	t := now()
+	origin, pose := w.place.Locate(p, w.display.area, n, pose, gap, t)
+	key := cat.DisplayName(cat.Variant(prefs.Coat, prefs.Shape), pose, t)
+	changed := n != w.surface.side || key != w.frameKey || !w.visible
 	if changed {
 		if w.surface.side != n {
 			if err := w.surface.reset(n); err != nil {
 				return err
 			}
 		}
-		if err := w.atlas.Draw(variant, pose, w.surface.pixels, int(n)); err != nil {
+		if err := w.atlas.DrawKey(key, w.surface.pixels, int(n)); err != nil {
 			return err
 		}
 		// AC_SRC_OVER, no flags, full constant opacity, AC_SRC_ALPHA.
@@ -202,7 +202,7 @@ func (w *overlay) show(p cat.Point, pose cat.Pose, prefs settings) error {
 		if ok == 0 {
 			return e
 		}
-		w.pose, w.variant = pose, variant
+		w.frameKey = key
 	} else if origin != w.origin {
 		winPosition.Call(w.hwnd, ^uintptr(0), uintptr(origin.X), uintptr(origin.Y), 0, 0, 0x0011)
 	}

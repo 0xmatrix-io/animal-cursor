@@ -4,7 +4,7 @@ const path=require('node:path');
 
 async function checkShape(page,shape){
   await page.goto('about:blank');
-  for(const name of ['gallop','idle',shape]){
+  for(const name of ['gallop','front','idle',shape]){
     await page.addScriptTag({path:path.join(__dirname,'web',name+'.js')});
   }
   return page.evaluate(shape=>{
