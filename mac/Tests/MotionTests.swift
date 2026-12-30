@@ -904,13 +904,13 @@ func fixedClickTargetReleasesToWalkingOrDragging(mask: Int) {
     #expect(!OutputState(level: nil, muted: false).changedLevel(since: active))
 }
 
-@Test func bothShapesHaveIndependentCoatsAndCompleteAtlasNames() {
+@Test func allPartnersHaveIndependentCoatsAndCompleteAtlasNames() {
     #expect(CatAppearance().shape == .round)
     #expect(Clip.brake.frameCount == 32 && Clip.brake.duration == 0.72)
     let keys = CatAppearance.allCases.flatMap { look in Clip.allCases.map { look.sheet(for: $0) } }
-    #expect(Set(keys).count == 108)
+    #expect(Set(keys).count == 162)
     let columns = Clip.allCases.reduce(0) { $0 + $1.frameCount }
-    #expect(columns * 8 * CatAppearance.allCases.count == 18_560)
+    #expect(columns * 8 * CatAppearance.allCases.count == 27_840)
     #expect(Clip.brakeRight.duration == 0.72 && Clip.brakeRight.frameCount == 32)
     #expect(keys.contains("orange-brakeRight"))
     #expect(keys.contains("slim-orange-driftLeft") && keys.contains("black-driftRight"))
@@ -922,6 +922,36 @@ func fixedClickTargetReleasesToWalkingOrDragging(mask: Int) {
     #expect(CatAppearance(coat: .orange).sheet(for: .idle) == "orange-idle")
     #expect(CatAppearance(shape: .slim).sheet(for: .walk) == "slim-black-walk")
     #expect(CatAppearance(coat: .orange, shape: .slim).sheet(for: .purr) == "slim-orange-purr")
+    for coat in Coat.allCases {
+        let puppy = CatAppearance(coat: coat, shape: .puppy)
+        for clip in Clip.allCases {
+            #expect(puppy.sheet(for: clip) == "puppy-\(coat.rawValue)-\(clip.rawValue)")
+        }
+    }
+}
+
+@MainActor @Test func partnerSwitchPreservesCoatAndChangesVoice() {
+    #expect(CatShape.allCases.map(\.title) == ["圆润幼猫", "轻巧小猫", "垂耳小狗"])
+    #expect(AnimalSounds.names == ["meow", "meow2", "bark", "bark2"])
+    for oldShape in ["round", "slim"] {
+        for oldColor in ["black", "orange"] {
+            let old = CatAppearance(coat: Coat(rawValue: oldColor) ?? .black,
+                                    shape: CatShape(rawValue: oldShape) ?? .round)
+            var look = old
+            look.shape = .puppy
+            #expect(look.coat.rawValue == oldColor && look.shape.rawValue == "puppy")
+            #expect(look.coat.title(for: look.shape) == (oldColor == "black" ? "黑棕" : "奶油"))
+            #expect(look.shape.voice.previewTitle == "汪一声" && look.shape.voice.soundTitle == "狗叫音效")
+            #expect(look.shape.voice.resource(higher: true) == "bark2")
+            #expect(look.shape.voice.resource(higher: false) == "bark")
+            look.shape = old.shape
+            #expect(look == old && look.shape.rawValue == oldShape)
+            #expect(look.coat.title(for: look.shape) == (oldColor == "black" ? "黑猫" : "橘猫"))
+            #expect(look.shape.voice.previewTitle == "喵一声")
+            #expect(look.shape.voice.resource(higher: true) == "meow2")
+            #expect(look.shape.voice.resource(higher: false) == "meow")
+        }
+    }
 }
 
 @Test(arguments: CatAppearance.allCases, [true, false])

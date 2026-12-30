@@ -23,6 +23,17 @@ var meow []byte
 //go:embed assets/meow2.wav
 var meowUp []byte
 
+//go:embed assets/bark.wav
+var bark []byte
+
+//go:embed assets/bark2.wav
+var barkUp []byte
+
+var voices = map[string][]byte{
+	"meow.wav": meow, "meow2.wav": meowUp,
+	"bark.wav": bark, "bark2.wav": barkUp,
+}
+
 //go:embed assets/Playground.html
 var playgroundHTML []byte
 
@@ -114,7 +125,7 @@ func (a *app) tick() {
 	if changed, up := a.volume.read(t); changed {
 		a.motion.Meow(t)
 		if a.prefs.Sound {
-			a.volume.play(up, t)
+			a.volume.play(a.prefs.Shape, up, t)
 		}
 	}
 	buttons := pressed()
@@ -128,7 +139,7 @@ func (a *app) tick() {
 	if e := a.cat.show(anchor, pose, a.prefs); e != nil {
 		a.paused = true
 		a.visibility()
-		alert("暂时无法显示猫咪。\n" + e.Error())
+		alert("暂时无法显示伙伴。\n" + e.Error())
 		return
 	}
 	if a.cat.place.Animating() {

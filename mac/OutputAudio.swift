@@ -125,23 +125,32 @@ final class OutputAudio {
 }
 
 @MainActor
-final class Meows {
-    private let sounds = ["meow", "meow2"].compactMap { name in
-        Bundle.main.url(forResource: name, withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: false) }
-    }
+final class AnimalSounds {
+    static let names = AnimalVoice.allCases.flatMap { [$0.resource(higher: false), $0.resource(higher: true)] }
+    private var sounds: [String: NSSound] = [:]
     private var lastPlayed: TimeInterval = -.infinity
 
-    var count: Int { sounds.count }
+    init() {
+        for name in Self.names {
+            if let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+               let sound = NSSound(contentsOf: url, byReference: false), sound.duration > 0 {
+                sounds[name] = sound
+            }
+        }
+    }
 
-    func play(at now: TimeInterval, higher: Bool) {
-        guard !sounds.isEmpty, now - lastPlayed > 0.55, !sounds.contains(where: { $0.isPlaying }) else { return }
-        let sound = sounds[higher && sounds.count > 1 ? 1 : 0]
+    var missing: [String] { Self.names.filter { sounds[$0] == nil } }
+
+    func play(_ voice: AnimalVoice, at now: TimeInterval, higher: Bool) {
+        guard let sound = sounds[voice.resource(higher: higher)],
+              now - lastPlayed > 0.55, !sounds.values.contains(where: { $0.isPlaying }) else { return }
         sound.volume = 0.65
         sound.currentTime = 0
         if sound.play() { lastPlayed = now }
     }
 
     func stop() {
-        for sound in sounds where sound.isPlaying { sound.stop() }
+        for sound in sounds.values where sound.isPlaying { sound.stop() }
+        lastPlayed = -.infinity
     }
 }

@@ -6,7 +6,8 @@
     <text x="22" y="48" fill="#999" text-anchor="middle" style="font:600 9px Arial,sans-serif">TXT</text></svg>`;
   const labels = ['红色', '橙色', '黄色', '绿色', '蓝色', '紫色', '灰色'];
   const colors = ['#ff5b54', '#ff9e25', '#ffcf24', '#31ce56', '#1283fa', '#ad67db', '#98989e'];
-  const note = '喵，来陪我玩吧！\n\n拖动毛线球，我会追着跑。\n轻轻摇一摇，再试试猛摇！\n按 + / - 调整我的喵叫音量。';
+  const exampleName = puppy => puppy ? 'bark.txt' : 'meow.txt';
+  const note = puppy => (puppy ? '汪' : '喵') + '，来陪我玩吧！\n\n拖动毛线球，我会追着跑。\n轻轻摇一摇，再试试猛摇！\n按 + / - 调整' + (puppy ? '狗叫' : '猫叫') + '音量。';
   const element = (type, cls, parent, value) => {
     const n = document.createElement(type);
     if (cls) n.className = 'fs-' + cls;
@@ -15,7 +16,7 @@
     return n;
   };
 
-  window.setupFiles = function (host) {
+  window.setupFiles = function (host, puppy = false) {
     if (!host || host.hasAttribute('data-ready')) return;
     host.dataset.ready = 'true';
     const items = new Set();
@@ -319,6 +320,19 @@
       } else if (panel) closePanel();
       else select(null);
     });
-    fileIcon('meow.txt', note);
+    const example = fileIcon(exampleName(puppy), note(puppy));
+    return next => {
+      // Only the untouched example follows the selected animal.
+      if (next === puppy || !items.has(example) || example.name !== exampleName(puppy) || example.text !== note(puppy)) return;
+      puppy = next;
+      example.name = example.label.textContent = freeName(exampleName(puppy), example);
+      example.text = note(puppy);
+      if (panel?.file === example) {
+        const text = panel.node.querySelector('textarea');
+        if (text) text.value = example.text;
+        refreshPanel();
+      }
+      layout();
+    };
   };
 })();

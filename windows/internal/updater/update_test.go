@@ -44,13 +44,13 @@ func TestSignedRelease(t *testing.T) {
 		t.Fatal("wrong channel")
 	}
 	pub, sign := signed(t)
-	for _, v := range []string{"1.7.1", "1.10.0", "2.0.0"} {
+	for _, v := range []string{"1.8.1", "1.10.0", "2.0.0"} {
 		r, e := parse(sign(manifest(v)), pub)
 		if e != nil || r == nil || r.url() != "https://github.com/0xmatrix-io/animal-cursor/releases/download/v"+v+"/AnimalCursor-Windows-x64.exe" {
 			t.Fatal(v, r, e)
 		}
 	}
-	for _, v := range []string{"0.9.10", "1.6.99", Version} {
+	for _, v := range []string{"0.9.10", "1.6.99", "1.7.0", Version} {
 		r, e := parse(sign(manifest(v)), pub)
 		if r != nil || e != nil {
 			t.Fatal("downgrade or repeat", v)

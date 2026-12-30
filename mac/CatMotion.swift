@@ -3,12 +3,29 @@ import CoreGraphics
 
 enum Coat: String, CaseIterable {
     case black, orange
-    var title: String { self == .orange ? "橘猫" : "黑猫" }
+    func title(for shape: CatShape) -> String {
+        if shape == .puppy { return self == .orange ? "奶油" : "黑棕" }
+        return self == .orange ? "橘猫" : "黑猫"
+    }
+}
+
+enum AnimalVoice: String, CaseIterable {
+    case cat = "meow", dog = "bark"
+    var previewTitle: String { self == .dog ? "汪一声" : "喵一声" }
+    var soundTitle: String { self == .dog ? "狗叫音效" : "猫叫音效" }
+    func resource(higher: Bool) -> String { higher ? rawValue + "2" : rawValue }
 }
 
 enum CatShape: String, CaseIterable {
-    case round, slim
-    var title: String { self == .round ? "圆润幼猫" : "轻巧小猫" }
+    case round, slim, puppy
+    var title: String {
+        switch self {
+        case .round: "圆润幼猫"
+        case .slim: "轻巧小猫"
+        case .puppy: "垂耳小狗"
+        }
+    }
+    var voice: AnimalVoice { self == .puppy ? .dog : .cat }
 }
 
 struct CatAppearance: Equatable, CaseIterable {
@@ -20,7 +37,7 @@ struct CatAppearance: Equatable, CaseIterable {
     }
 
     func sheet(for clip: Clip) -> String {
-        let prefix = shape == .slim ? "slim-" : ""
+        let prefix = shape == .round ? "" : shape.rawValue + "-"
         return "\(prefix)\(coat.rawValue)-\(clip.rawValue)"
     }
 

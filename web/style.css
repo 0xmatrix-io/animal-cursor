@@ -161,13 +161,14 @@ section{flex:1;min-height:0;position:relative;display:flex;flex-direction:column
 #styleButton:hover,#styleButton[aria-expanded=true]{background:#fff}
 #styleButton svg{width:13px;height:13px;transition:transform .2s}
 #styleButton[aria-expanded=true] svg{transform:rotate(180deg)}
-#shapeMenu{position:absolute;top:calc(100% + 7px);left:0;background:#fffffff7;padding:6px;border-radius:18px;box-shadow:0 12px 30px #33270917,0 2px 6px #0001;z-index:15}
+#shapeMenu{position:absolute;top:calc(100% + 7px);left:0;background:#fffffff7;padding:6px;border-radius:18px;box-shadow:0 12px 30px #33270917,0 2px 6px #0001;z-index:15;max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #shapeMenu button{display:flex;align-items:center;justify-content:flex-start;border-radius:13px;width:100%;font-size:14px;padding:0 15px 0 2px;gap:7px}
 #shapeMenu button:hover{background:var(--paper)}
 #shapeMenu canvas{width:62px;height:62px}
 #shapeMenu button::after{display:block;content:'';width:7px;height:13px;margin:-4px 3px 0 12px;border-right:2px solid transparent;border-bottom:2px solid transparent;transform:rotate(45deg)}
 #shapeMenu button[aria-pressed=true]::after{border-color:#dd9700}
 @media(max-width:760px){header{gap:6px}#styleButton{padding:6px 10px;font-size:12px}nav button{padding-left:11px;padding-right:11px}}
+@media(min-width:621px) and (max-width:700px){#brand svg{width:32px}h1{font-size:19px;white-space:nowrap}nav button{font-size:13px}}
 @media(max-width:620px){header{grid-template-columns:auto 1fr auto;column-gap:10px}#shapeMenu{left:auto;right:-18px}}
 @media(max-width:360px){header{column-gap:5px;padding-inline:10px}#brand svg{width:26px}#styleButton{font-size:11px;padding:6px 9px;gap:4px}}
 

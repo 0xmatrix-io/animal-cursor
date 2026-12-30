@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class Companion: NSObject, NSApplicationDelegate {
     private let panel = CatPanel()
-    private let speaker = Meows()
+    private let speaker = AnimalSounds()
     private let audio = OutputAudio()
     private let updater = UpdateController()
     private var status: NSStatusItem?
@@ -44,7 +44,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(activeAppChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         audio.onChange = { [weak self] output, higher in
             guard let self, !self.hidden else { return }
-            if output.audible { self.meow(higher: higher) } else { self.speaker.stop() }
+            if output.audible { self.vocalize(higher: higher) } else { self.speaker.stop() }
         }
         updater.onChange = { [weak self] in self?.updateMenu() }
         updater.schedule()
@@ -140,12 +140,12 @@ final class Companion: NSObject, NSApplicationDelegate {
         timer = next
     }
 
-    @objc private func previewSound() { meow(higher: true) }
+    @objc private func previewSound() { vocalize(higher: true) }
 
-    private func meow(higher: Bool) {
+    private func vocalize(higher: Bool) {
         guard !hidden else { return }
         motion.meow(time: now)
-        if soundEnabled && audio.state.audible { speaker.play(at: now, higher: higher) }
+        if soundEnabled && audio.state.audible { speaker.play(look.shape.voice, at: now, higher: higher) }
         tick()
     }
 
@@ -172,6 +172,7 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     @objc private func selectShape(_ item: NSMenuItem) {
         guard let name = item.representedObject as? String, let choice = CatShape(rawValue: name) else { return }
+        if look.shape.voice != choice.voice { speaker.stop() }
         look.shape = choice
         defaults.set(choice.rawValue, forKey: "shape")
         updateMenu()
@@ -245,7 +246,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     @objc private func checkForUpdates() { updater.check(manual: true) }
 
     private func updateMenu() {
-        status?.button?.toolTip = hidden ? "动物光标 · 已暂停" : "动物光标 · \(look.shape.title) · \(look.coat.title)"
+        status?.button?.toolTip = hidden ? "动物光标 · 已暂停" : "动物光标 · \(look.shape.title) · \(look.coat.title(for: look.shape))"
         status?.button?.alphaValue = hidden ? 0.6 : 1
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -262,22 +263,22 @@ final class Companion: NSObject, NSApplicationDelegate {
         title.isEnabled = false
         menu.addItem(title)
         _ = command(hidden ? "继续追逐" : "暂停追逐", #selector(togglePause), symbol: hidden ? "play.fill" : "pause.fill")
-        command("喵一声", #selector(previewSound), symbol: "waveform").isEnabled = !hidden
+        command(look.shape.voice.previewTitle, #selector(previewSound), symbol: "waveform").isEnabled = !hidden
         menu.addItem(.separator())
-        for candidate in Coat.allCases {
-            let option = command(candidate.title, #selector(selectCoat))
-            option.representedObject = candidate.rawValue
-            option.state = look.coat == candidate ? .on : .off
-        }
         let shapes = NSMenu()
-        let shapeItem = NSMenuItem(title: "身形 · \(look.shape.title)", action: nil, keyEquivalent: "")
+        let shapeItem = NSMenuItem(title: "伙伴 · \(look.shape.title)", action: nil, keyEquivalent: "")
         shapeItem.submenu = shapes
-        shapeItem.image = NSImage(systemSymbolName: "cat.fill", accessibilityDescription: nil)
+        shapeItem.image = NSImage(systemSymbolName: look.shape == .puppy ? "dog.fill" : "cat.fill", accessibilityDescription: nil)
         menu.addItem(shapeItem)
         for candidate in CatShape.allCases {
             let option = command(candidate.title, #selector(selectShape), in: shapes)
             option.representedObject = candidate.rawValue
             option.state = look.shape == candidate ? .on : .off
+        }
+        for candidate in Coat.allCases {
+            let option = command(candidate.title(for: look.shape), #selector(selectCoat))
+            option.representedObject = candidate.rawValue
+            option.state = look.coat == candidate ? .on : .off
         }
         let dimensions = NSMenu()
         let dimensionsItem = NSMenuItem(title: "大小 · \(size.title)", action: nil, keyEquivalent: "")
@@ -299,7 +300,7 @@ final class Companion: NSObject, NSApplicationDelegate {
             option.tag = candidate.rawValue
             option.state = distance == candidate ? .on : .off
         }
-        command("猫叫音效", #selector(toggleSound)).state = soundEnabled ? .on : .off
+        command(look.shape.voice.soundTitle, #selector(toggleSound)).state = soundEnabled ? .on : .off
         menu.addItem(.separator())
         if playground != nil {
             _ = command("打开游乐场", #selector(openPlayground), symbol: "safari")

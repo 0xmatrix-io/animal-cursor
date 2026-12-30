@@ -496,6 +496,12 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     for(let i=0;i<2;i++)chain([[0,0],[(i?1:-1)*12,-12],ears[i]],'#8dffca');
     pop()
   }
+  drawPetCues(ctx,p,headScale,'MEOW!',{tr,pop,poly,ell,path,fill,stroke,line});
+  ctx.restore();
+}
+
+function drawPetCues(ctx,p,headScale,call,{tr,pop,poly,ell,path,fill,stroke,line}){
+  const {head:H,q,side,t,action}=p,white='#fffefa',black='#121012';
   if(p.asleep){
     tr([H[0]+19,H[1]-38+2*sin(q)],-.18);
     for(let i=0;i<2;i++){
@@ -508,7 +514,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
     tr([x,y],-.07,.4+.6*p.mew);ctx.globalAlpha=clamp(p.mew*2);
     for(let i=1;i<3;i++){const c=ell(9+4*i,8+6*i,3.6-i*.7);fill(c,white);stroke(c,black,1.35)}
     let b=ell(0,0,32,12);fill(b,white);stroke(b,black,1.85);
-    ctx.fillStyle=black;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 14.5px "Arial Rounded MT Bold",sans-serif';ctx.fillText('MEOW!',0,.75);
+    ctx.fillStyle=black;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 14.5px "Arial Rounded MT Bold",sans-serif';ctx.fillText(call,0,.75);
     pop()
   }
   if(p.bliss>.04){
@@ -550,7 +556,7 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
       line(lines,white,3.2);line(lines,'#dc9c16',1.45);
     }
   }
-  // Contact sparks radiate from the pointer, never from the kitten's belly.
+  // Contact sparks radiate from the pointer, never from the belly.
   if(p.paw>.77 && t>=.32 && t<.64){
     const u=clamp((t-.33)/.31),[x,y]=p.target;
     ctx.globalAlpha=1-u;
@@ -560,5 +566,4 @@ function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {
       line(pts,white,3.6);line(pts,'#ecac21',2.15);
     }
   }
-  ctx.restore();
 }

@@ -9,7 +9,7 @@ if [ -x "$PWD/toolchain/go/bin/go" ]; then
 fi
 if ! command -v go >/dev/null; then echo '请先安装 Go 1.23 或更高版本' >&2; exit 1; fi
 mkdir -p assets build
-for file in ../sound/meow.wav ../sound/meow2.wav ../Playground.html; do
+for file in ../sound/meow.wav ../sound/meow2.wav ../sound/bark.wav ../sound/bark2.wav ../Playground.html; do
   test -s "$file" || { echo "缺少资源 $file" >&2; exit 1; }
   cp "$file" assets/
 done

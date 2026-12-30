@@ -40,7 +40,7 @@ func writeResources() {
 	ico, e := winres.NewIconFromResizedImage(load("../AppIcon.iconset/icon_256x256.png"), []int{256, 128, 64, 48, 40, 32, 24, 20, 16})
 	check(e)
 	check(rs.SetIcon(winres.ID(1), ico))
-	v := [4]uint16{1, 7, 0, 0}
+	v := [4]uint16{1, 8, 0, 0}
 	rs.SetManifest(winres.AppManifest{
 		Identity:    winres.AssemblyIdentity{Name: "AnimalCursor.Desktop", Version: v},
 		Description: "动物光标", Compatibility: winres.Win10AndAbove,
@@ -48,7 +48,7 @@ func writeResources() {
 		UseCommonControlsV6: true, LongPathAware: true,
 	})
 	ver := version.Info{FileVersion: v, ProductVersion: v}
-	for k, s := range map[string]string{"FileDescription": "动物光标 · 桌面猫咪光标", "ProductName": "动物光标", "InternalName": "AnimalCursor", "FileVersion": "1.7.0", "ProductVersion": "1.7.0", "OriginalFilename": "动物光标.exe"} {
+	for k, s := range map[string]string{"FileDescription": "动物光标 · 桌面伙伴", "ProductName": "动物光标", "InternalName": "AnimalCursor", "FileVersion": "1.8.0", "ProductVersion": "1.8.0", "OriginalFilename": "动物光标.exe"} {
 		check(ver.Set(0x804, k, s))
 	}
 	rs.SetVersionInfo(ver)
@@ -115,12 +115,16 @@ func verify(path string) {
 		panic(err)
 	}
 	data := read(path)
-	for _, asset := range []string{"meow.wav", "meow2.wav", "Playground.html", "frames.zip"} {
-		if !bytes.Contains(data, read(filepath.Join("assets", asset))) {
+	for _, asset := range []string{"meow.wav", "meow2.wav", "bark.wav", "bark2.wav", "Playground.html", "frames.zip"} {
+		content := read(filepath.Join("assets", asset))
+		if filepath.Ext(asset) == ".wav" && (len(content) < 44 || string(content[:4]) != "RIFF" || string(content[8:12]) != "WAVE") {
+			panic("音效格式错误 " + asset)
+		}
+		if !bytes.Contains(data, content) {
 			panic("未内嵌 " + asset)
 		}
 	}
-	fmt.Printf("Verified PE32+ Windows x64 GUI, %d Win32 resources, icon, audio, HTML and animation data.\n", rs.Count())
+	fmt.Printf("Verified PE32+ Windows x64 GUI, %d Win32 resources, icon, four sounds, HTML and animation data.\n", rs.Count())
 }
 
 func main() {

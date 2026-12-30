@@ -1,6 +1,7 @@
 package main
 
 import (
+	"animal-cursor/internal/cat"
 	"math"
 	"runtime"
 	"syscall"
@@ -129,15 +130,15 @@ func (m *volumeMonitor) read(t float64) (changed, up bool) {
 }
 func (m *volumeMonitor) audible() bool { return !m.valid || (!m.muted && m.level > .0001) }
 func (m *volumeMonitor) stop()         { playSound.Call(0, 0, 0) }
-func (m *volumeMonitor) play(up bool, t float64) {
+func (m *volumeMonitor) play(shape string, up bool, t float64) {
 	if !m.audible() || t-m.lastPlay < .88 {
 		return
 	}
-	wav := meow
-	if up {
-		wav = meowUp
+	wav := voices[cat.Partner(shape).Voice(up)]
+	if len(wav) < 44 {
+		return
 	}
-	// The two embedded buffers are process-lifetime data. SND_MEMORY, SND_ASYNC,
+	// All four embedded buffers are process-lifetime data. SND_MEMORY, SND_ASYNC,
 	// SND_NODEFAULT, SND_NOSTOP. Respect mute and the active playback endpoint.
 	ok, _, _ := playSound.Call(uintptr(unsafe.Pointer(&wav[0])), 0, 0x17)
 	runtime.KeepAlive(wav)

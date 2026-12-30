@@ -42,7 +42,7 @@ enum AnimalCursor {
                 }
             }
         }
-        if Meows().count != 2 { errors.append("meow.wav") }
+        errors += AnimalSounds().missing.map { $0 + ".wav" }
         if Bundle.main.url(forResource: "Playground", withExtension: "html") == nil { errors.append("Playground.html") }
         if Bundle.main.url(forResource: "AppIcon", withExtension: "icns") == nil { errors.append("AppIcon.icns") }
         if (try? MacRelease.signingKey()) == nil { errors.append("public.key") }
@@ -50,6 +50,7 @@ enum AnimalCursor {
             print("Missing or invalid resources:", errors.joined(separator: ", "))
             exit(1)
         }
-        print("OK · \(CatAppearance.allCases.count * Clip.allCases.count) animation sheets × 8 directions · \(Meows().count) sounds · playground · icon")
+        let frames = Clip.allCases.reduce(0) { $0 + $1.frameCount } * 8 * CatAppearance.allCases.count
+        print("OK · \(CatAppearance.allCases.count * Clip.allCases.count) animation sheets × 8 directions · \(frames) frames · \(AnimalSounds.names.count) sounds · playground · icon")
     }
 }

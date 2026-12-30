@@ -40,14 +40,7 @@ var sizes = [3]int{58, 82, 114}
 var labels = [3]string{"小", "中", "大"}
 var distances = [3]string{"近", "中", "远"}
 
-type settings struct {
-	Coat              string
-	Shape             string
-	Size              int
-	Distance          int
-	Sound             bool
-	DisableAutoUpdate bool
-}
+type settings cat.Settings
 
 func appDirectory() (string, error) {
 	dir, err := os.UserCacheDir()
@@ -57,25 +50,11 @@ func appDirectory() (string, error) {
 	return filepath.Join(dir, "Miaobiao"), nil
 }
 func loadSettings() settings {
-	saved := settings{Coat: "black", Shape: "round", Size: 1, Distance: 1, Sound: true}
+	var data []byte
 	if dir, e := appDirectory(); e == nil {
-		if data, e := os.ReadFile(filepath.Join(dir, "settings.json")); e == nil {
-			_ = json.Unmarshal(data, &saved)
-		}
+		data, _ = os.ReadFile(filepath.Join(dir, "settings.json"))
 	}
-	if saved.Coat != "orange" {
-		saved.Coat = "black"
-	}
-	if saved.Shape != "slim" {
-		saved.Shape = "round"
-	}
-	if saved.Size < 0 || saved.Size >= len(sizes) {
-		saved.Size = 1
-	}
-	if saved.Distance < 0 || saved.Distance >= len(distances) {
-		saved.Distance = 1
-	}
-	return saved
+	return settings(cat.DecodeSettings(data))
 }
 func (s settings) save() {
 	dir, err := appDirectory()
@@ -90,9 +69,13 @@ func (s settings) save() {
 func (a *app) tray(verb uintptr) bool {
 	data := notifyData{Wnd: a.owner, ID: 1, Flags: 7, Msg: wmTray, Icon: a.icon}
 	data.Size = uint32(unsafe.Sizeof(data))
-	tag := "黑猫"
+	partner := cat.Partner(a.prefs.Shape)
+	tag := partner.Black
 	if a.prefs.Coat == "orange" {
-		tag = "橘猫"
+		tag = partner.Orange
+	}
+	if partner.Shape == "puppy" {
+		tag = partner.Name + " · " + tag
 	}
 	if a.hidden() {
 		tag = "已暂停"
@@ -197,19 +180,16 @@ func (a *app) menu() {
 	}
 	add(menu, 0, title+"  "+updater.Version, false, true)
 	add(menu, 1, pause, false, false)
-	add(menu, 2, "喵一声", false, a.hidden())
+	partner := cat.Partner(a.prefs.Shape)
+	add(menu, 2, partner.Call, false, a.hidden())
 	separator()
-	add(menu, 3, "黑猫", a.prefs.Coat == "black", false)
-	add(menu, 4, "橘猫", a.prefs.Coat == "orange", false)
 	shapes, _, _ := popup.Call()
-	slim := a.prefs.Shape == "slim"
-	add(shapes, 20, "圆润幼猫", !slim, false)
-	add(shapes, 21, "轻巧小猫", slim, false)
-	shapeLabel := "圆润幼猫"
-	if slim {
-		shapeLabel = "轻巧小猫"
+	for i, c := range cat.Companions {
+		add(shapes, uintptr(20+i), c.Name, c.Shape == partner.Shape, false)
 	}
-	appendItem.Call(menu, 0x10, shapes, uintptr(unsafe.Pointer(wide("身形 · "+shapeLabel))))
+	appendItem.Call(menu, 0x10, shapes, uintptr(unsafe.Pointer(wide("伙伴 · "+partner.Name))))
+	add(menu, 3, partner.Black, a.prefs.Coat == "black", false)
+	add(menu, 4, partner.Orange, a.prefs.Coat == "orange", false)
 	submenu, _, _ := popup.Call()
 	for i, label := range labels {
 		add(submenu, uintptr(10+i), label, i == a.prefs.Size, false)
@@ -220,7 +200,7 @@ func (a *app) menu() {
 		add(distanceMenu, uintptr(30+i), label, i == a.prefs.Distance, false)
 	}
 	appendItem.Call(menu, 0x10, distanceMenu, uintptr(unsafe.Pointer(wide("停下距离 · "+distances[a.prefs.Distance]))))
-	add(menu, 5, "猫叫音效", a.prefs.Sound, false)
+	add(menu, 5, partner.Sound, a.prefs.Sound, false)
 	separator()
 	add(menu, 6, "打开游乐场", false, false)
 	separator()
@@ -260,7 +240,7 @@ func (a *app) command(choice uintptr) {
 		if !a.hidden() {
 			a.motion.Meow(now())
 			if a.prefs.Sound {
-				a.volume.play(true, now())
+				a.volume.play(a.prefs.Shape, true, now())
 			}
 		}
 	case 3:
@@ -288,10 +268,12 @@ func (a *app) command(choice uintptr) {
 		}
 	case 41:
 		a.startUpdate(true, nil)
-	case 20:
-		a.prefs.Shape = "round"
-	case 21:
-		a.prefs.Shape = "slim"
+	case 20, 21, 22:
+		a.prefs.Shape = cat.Companions[choice-20].Shape
+		if (old.Shape == "puppy") != (a.prefs.Shape == "puppy") {
+			a.volume.stop()
+			a.volume.lastPlay = -10
+		}
 	case 30, 31, 32:
 		a.prefs.Distance = int(choice - 30)
 	case 10, 11, 12:
