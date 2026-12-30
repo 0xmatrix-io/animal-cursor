@@ -1,0 +1,58 @@
+# 动物光标 · Animal Cursor
+
+一只会追光标的桌面小猫。冲刺时突然停下，它会伸爪急刹，屁股顺着惯性甩向一侧。高速拐弯时，后脚会滑出弯外，再蹬地追上来。
+
+[下载 Windows x64](https://github.com/0xmatrix-io/animal-cursor/releases/latest/download/AnimalCursor-Windows-x64.exe) · [下载 macOS 14+ Apple 芯片版](https://github.com/0xmatrix-io/animal-cursor/releases/latest/download/AnimalCursor-macOS-arm64.dmg) · [所有版本](https://github.com/0xmatrix-io/animal-cursor/releases)
+
+![追逐与急刹甩尾](docs/stop.gif)
+
+## 开始使用
+
+- **Windows**　把单文件 EXE 保存到可写的本地文件夹后运行。右键点击通知区域的猫咪图标可调整设置或退出。
+- **macOS**　打开 DMG，把动物光标拖入“应用程序”，从那里启动。点击菜单栏的猫脸即可设置。请勿直接从磁盘映像运行。
+- **网页**　下载项目后打开 Playground.html，可离线试用和逐帧查看动作。试试拖动毛线球、双击 meow.txt，或用加减键调整猫叫音量。
+
+桌面版保留系统指针，小猫不会挡住点击。可以切换黑猫和橘猫、圆润幼猫和轻巧小猫，调整显示大小和停下距离。点击「喵一声」可以试听。静音时不播放。偏好设置保存在本机。
+
+## 自动更新
+
+1.7.0 是首个内置自动更新的版本。旧版需要手动更换一次。桌面版默认在启动约 8 秒后检查更新，此后每 6 小时检查一次。检测到新版本后自动下载、校验、替换并重启动物光标。可在菜单中关闭自动更新或手动检查。
+
+更新从本仓库的 GitHub Releases 下载。客户端使用内置公钥验证更新清单的 Ed25519 签名，仅安装更高版本，并校验包大小和 SHA-256。请在可写位置运行，若自动安装失败，可从上方链接下载新版。首版 Windows EXE 未做 Authenticode 签名，Mac 使用本地临时签名，未经 Apple 公证。系统可能提示无法确认开发者身份。
+
+## 试试这些动作
+
+- 慢慢移动鼠标，小猫会走过来。快速划一个 L，看它甩尾过弯。滑行时再次移动鼠标，小猫会继续追。
+- 鼠标静止 3 秒后，小猫会坐下。约第 5 秒开始，它会随机舔爪洗脸、挠耳朵、追蝴蝶、踩奶或打哈欠。每次随机玩 1 至 5 个动作，期间不会重复，动作之间会歇一会儿。玩累了，它会趴下睡 12 至 20 秒，醒来再玩。移动鼠标、点击或滚动都能打断待机，下次接着从还没做过的动作里选。
+- 快速左右或上下来回晃两下，小猫会坐下来，眼睛变成旋涡，头顶冒出星星。轻轻晃动时会撒娇。
+- 按左键、右键或中键，近处会直接扑，远处会先跑近再扑。小猫用相应的爪子拍向点击位置，落在点击点附近。上滚时抬头抬爪，下滚时低头探爪。
+
+![高速过弯](docs/turn.gif)
+
+## 重新构建
+
+网页和桌面版共用 web/cat.js 圆润幼猫和 web/slim.js 轻巧小猫。两种身形的奔跑、直线急刹、转弯侧滑及尾巴轨迹在 web/gallop.js 中定义，待机动作、猫爪和肉垫在 web/idle.js 中定义。使用 Node.js 22 和本机 Chrome。只编译网页运行 node build.cjs 即可。源码包不包含生成的 PNG 图集，构建桌面程序前先执行以下命令。
+
+```sh
+npm ci
+node build.cjs
+node qa.cjs
+node idlecheck.cjs
+node pawcheck.cjs
+node chasecheck.cjs
+node shakecheck.cjs
+node tapcheck.cjs
+node export.cjs
+```
+
+在 Mac 上运行 mac/build.sh --check 输出 mac/build/动物光标.app。需 Xcode、Swift 6 和 macOS 14 或更高版本。使用 swift test --package-path mac 验证动作逻辑。应用图标已随附，如需更新，先在 Mac 上运行 node icon.cjs。
+
+安装 Go 1.23 或更高版本后，运行 windows/build.sh 交叉编译 Windows x64 单文件版本到 windows/build/动物光标.exe。脚本同时执行测试、Windows 静态检查和资源校验。
+
+维护者可参阅[自动更新发布流程](docs/updates.md)。
+
+## 参考与音效
+
+[原始交互视频](https://x.com/bitan_builds/status/2136065279038029899/video/1) 提供玩法参考。[AnimalCursor](https://github.com/Lergo55/meow-cursor) 提供距离步态与双向滚动的交互思路。角色和动画独立制作，未打包原帖视频或参考仓库素材。
+
+两声猫叫取自 Luke100000 的 [Kitten meows](https://freesound.org/people/Luke100000/sounds/476918/)，按 CC0 1.0 公开。录音来源和处理方法详见 [sound/SOURCE.md](sound/SOURCE.md)。

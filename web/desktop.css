@@ -1,0 +1,124 @@
+#files {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  container-type: size;
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  letter-spacing: normal;
+  color: #161616;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+#files * {box-sizing: border-box}
+#files [hidden] {display: none !important}
+#files > * {position: absolute; pointer-events: auto}
+#files :is(button, input, textarea) {
+  appearance: none; display: block; border: none; border-radius: 0; margin: 0; padding: 0;
+  font: inherit; letter-spacing: inherit; color: inherit; background: none; box-shadow: none;
+}
+#files :is(button, [tabindex]):focus-visible {outline: 2px solid #1877e7; outline-offset: 2px}
+#files :is(input, textarea) {user-select: text; -webkit-user-select: text; cursor: text; outline: none}
+#files .fs-item {
+  --paper: clamp(32px, min(5.6cqw, 11cqh), 46px);
+  width: max-content; min-width: calc(var(--paper) * 1.42); max-width: clamp(77px, 13cqw, 114px);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  touch-action: none; font-size: clamp(11px, 1.5cqw, 13px); font-weight: 500;
+}
+#files .fs-icon {
+  display: grid; place-items: center; width: calc(var(--paper) * 1.42); aspect-ratio: 1/1.07;
+  border-radius: 6px; pointer-events: none;
+}
+#files .fs-icon svg {
+  display: block; width: var(--paper); height: auto;
+  filter: drop-shadow(0 .7px 1px #0002);
+}
+#files .fs-name {
+  text-align: center; border-radius: 4px; padding: 1px 4px; line-height: 1.22; max-width: 100%;
+  overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+#files .fs-name[style]::before {
+  content: ''; background: var(--tag); display: inline-block; width: .7em; height: .7em;
+  box-shadow: 0 0 0 .7px #fff9; border-radius: 50%; margin-right: .36em; vertical-align: .03em;
+}
+#files .fs-item.fs-selected .fs-icon {background: #00000018}
+#files .fs-item.fs-selected .fs-name {background: #0876e9; color: #fff}
+#files .fs-item input {
+  padding: 2px 3px; width: clamp(77px, 13cqw, 114px); background: white; border-radius: 4px;
+  box-shadow: 0 0 0 2px #2486f9; text-align: center; touch-action: manipulation;
+}
+#files .fs-menu, #files .fs-window, #files .fs-undo {
+  border-radius: 10px; overflow: hidden; background: #fafafaf0; border: 1px solid #0002;
+  box-shadow: 0 11px 30px -6px #0004, 0 1px 6px #0001, inset 0 0 0 1px #fff9;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+#files .fs-menu {
+  width: 179px; max-width: 98%; padding: 5px; z-index: 40; max-height: calc(100% - 6px);
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+}
+#files .fs-menu .fs-command {
+  border-radius: 5px; text-align: left; padding: 4px 10px; line-height: 1.32;
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+}
+#files .fs-command span {font-size: 12px; opacity: .55}
+#files .fs-menu .fs-command:is(:hover, :focus-visible) {background: #0879ed; color: white; outline: none}
+#files .fs-menu hr {height: 1px; border: none; background: #0002; margin: 4px 8px}
+#files .fs-tags {display: flex; padding: 0 4px; justify-content: space-between}
+#files .fs-tags button {display: grid; place-items: center; width: 22px; height: 23px; border-radius: 5px}
+#files .fs-tags button::after {
+  content: ''; display: block; width: 14px; height: 14px; border-radius: 50%; background-color: var(--tag);
+  box-shadow: inset 0 0 0 .7px #0001; transition: transform .12s;
+}
+#files .fs-tags button:hover::after {transform: scale(1.18)}
+#files .fs-tags button[aria-pressed=true]::after {outline: 1.5px solid var(--tag); outline-offset: 1.5px}
+#files .fs-window {
+  width: min(328px, 95%); height: min(204px, 96%); display: flex; flex-direction: column; z-index: 20;
+  background-color: #fff; box-shadow: 0 12px 36px -7px #0005, 0 2px 7px #0001;
+}
+#files .fs-window.fs-info {width: min(290px, 95%); height: min(143px, 96%)}
+#files .fs-window.fs-zoom {width: 96%; height: 96%}
+#files .fs-window.fs-collapse {height: auto}
+#files .fs-collapse :is(textarea, dl) {display: none}
+#files .fs-bar {
+  position: relative; flex-shrink: 0; padding: 6px 66px; background: linear-gradient(#fbfbfb, #e9e9eb);
+  border-bottom: 1px solid #0001; touch-action: none;
+}
+#files .fs-title {
+  display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-size: 12px;
+  text-align: center; font-weight: 600;
+}
+#files .fs-lights {position: absolute; left: 9px; top: 0; height: 100%; display: flex; gap: 6px; align-items: center}
+#files .fs-lights button {
+  font: bold 10px/1 -apple-system,sans-serif; border-radius: 50%; border: 1px solid #0001;
+  width: 12px; height: 12px; color: transparent; display: grid; place-items: center;
+}
+#files .fs-lights button:nth-child(1) {background: #ff5e56}
+#files .fs-lights button:nth-child(2) {background: #ffbd30}
+#files .fs-lights button:nth-child(3) {background: #2ac940}
+#files .fs-lights:hover button {color: #0009}
+#files .fs-window textarea {
+  flex: 1; min-height: 0; resize: none; padding: 12px 15px; font: 13px/1.65 Menlo, "PingFang SC", monospace;
+  touch-action: pan-y;
+}
+#files .fs-info dl {
+  margin: 0; padding: 12px 14px; display: grid; align-content: start; grid-template-columns: auto 1fr;
+  gap: 4px 8px; overflow: auto; font-size: 12px;
+}
+#files .fs-info dt {font-weight: 600; text-align: right}
+#files .fs-info dd {margin: 0; overflow-wrap: anywhere}
+#files .fs-undo {bottom: 6px; left: 50%; transform: translateX(-50%); padding: 7px 15px; z-index: 30}
+#files .fs-undo:hover {background: white}
+@container (height < 225px) {
+  #files .fs-menu {width: min(290px, 98%); display: grid; grid-template-columns: 1fr 1fr}
+  #files .fs-menu hr {display: none}
+  #files .fs-tags {grid-column: span 2; padding: 4px 8px 0; margin-top: 4px; border-top: 1px solid #0002}
+  #files .fs-window textarea {padding: 7px 11px; font-size: 12px; line-height: 1.4}
+}
+@media (pointer: coarse) {
+  #files .fs-lights button {height: 16px; width: 16px}
+  #files .fs-bar {padding: 9px 75px}
+  #files .fs-command {min-height: 30px}
+}

@@ -1,0 +1,55 @@
+import AppKit
+
+@main
+enum AnimalCursor {
+    @MainActor
+    static func main() {
+        let args = CommandLine.arguments
+        let app = NSApplication.shared
+        if args.contains("--check") || args.contains("--check-core") {
+            app.setActivationPolicy(.prohibited)
+            check(resources: args.contains("--check"))
+            return
+        }
+        app.setActivationPolicy(.accessory)
+        let companion = Companion()
+        app.delegate = companion
+        withExtendedLifetime(companion) { app.run() }
+    }
+
+    /// Quiet build check. Never orders a window, sends input events or plays a sound.
+    @MainActor
+    private static func check(resources: Bool) {
+        let panel = CatPanel()
+        precondition(panel.ignoresMouseEvents && !panel.canBecomeMain && !panel.canBecomeKey && !panel.isVisible)
+        let audio = OutputAudio()
+        audio.start()
+        audio.stop()
+        print("OK · non-activating mouse-transparent panel · output observer start/stop")
+        guard resources else { return }
+        let atlases = Atlases()
+        var errors = [String]()
+        for look in CatAppearance.allCases {
+            for clip in Clip.allCases {
+                autoreleasepool {
+                    for heading in 0..<8 {
+                        let pose = Pose(clip: clip, heading: heading, frame: clip.frameCount - 1)
+                        guard let tile = atlases.frame(for: pose, look: look), tile.width == 160, tile.height == 160 else {
+                            errors.append("\(look.sheet(for: clip)).png")
+                            break
+                        }
+                    }
+                }
+            }
+        }
+        if Meows().count != 2 { errors.append("meow.wav") }
+        if Bundle.main.url(forResource: "Playground", withExtension: "html") == nil { errors.append("Playground.html") }
+        if Bundle.main.url(forResource: "AppIcon", withExtension: "icns") == nil { errors.append("AppIcon.icns") }
+        if (try? MacRelease.signingKey()) == nil { errors.append("public.key") }
+        if !errors.isEmpty {
+            print("Missing or invalid resources:", errors.joined(separator: ", "))
+            exit(1)
+        }
+        print("OK · \(CatAppearance.allCases.count * Clip.allCases.count) animation sheets × 8 directions · \(Meows().count) sounds · playground · icon")
+    }
+}

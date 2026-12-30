@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-coat="black" data-sound="on" data-shape="round" data-distance="22">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ececeb">
+<title>动物光标 · Animal Cursor</title>
+<link rel="icon" href="data:image/svg+xml;base64,{{icon}}">
+<style>{{styles}}</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor" stroke-linejoin="round" stroke-width="2" stroke="currentColor"/>
+  <path d="M16 8Q20 12 16 16 M19 5Q26 12 19 19" class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor" stroke-linejoin="round" stroke-width="2" stroke="currentColor"/><path d="M16 9L22 15M22 9L16 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4M4.5 11.5L12 4L19.5 11.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.2"/><rect x="14" y="4" width="5" height="16" rx="1.2"/></symbol>
+  <symbol id="resume" viewBox="0 0 24 24"><path d="M6 5Q6 2 9 4L20 11Q21.5 12 20 13L9 20Q6 22 6 19Z"/></symbol>
+ </defs>
+</svg>
+<main id="app">
+ <header>
+   <div id="brand">{{logo}}<h1>Animal Cursor</h1></div>
+   <div id="shapes">
+     <button id="styleButton" aria-expanded="false" aria-controls="shapeMenu"><span>圆润幼猫</span><svg viewBox="0 0 16 16"><path d="M3 6L8 11L13 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></button>
+     <div id="shapeMenu" role="group" aria-label="身形" hidden>
+      <button data-fit="round"><canvas width="170" height="170"></canvas>圆润幼猫</button>
+      <button data-fit="slim"><canvas width="170" height="170"></canvas>轻巧小猫</button>
+      <div id="spacing"><span>停下距离</span><div><button data-space="7">近</button><button data-space="22" aria-pressed="true">中</button><button data-space="40">远</button></div></div>
+     </div>
+   </div>
+   <button id="mute" aria-label="关闭猫叫" title="关闭猫叫"><svg><use href="#speaker"/></svg></button>
+   <nav aria-label="主视图">
+    <button data-page="play" aria-pressed="true">游乐场</button>
+    <button data-page="sheet" aria-pressed="false">动作图集</button>
+    <button data-page="studio" aria-pressed="false">动作拆解</button>
+   </nav>
+ </header>
+ <section id="play">
+  <div id="arena">
+   <div id="files"></div>
+   <button type="button" id="yarn" aria-label="毛线球，可拖动或按方向键移动">
+    <svg viewBox="0 0 168 92" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+     <defs>
+      <radialGradient id="wool" cx=".38" cy=".29" r=".71"><stop stop-color="#ffdc60"/><stop offset=".66" stop-color="#f6be31"/><stop offset="1" stop-color="#d99413"/></radialGradient>
+      <radialGradient id="soft"><stop stop-color="#63513e" stop-opacity=".21"/><stop offset="1" stop-color="#63513e" stop-opacity="0"/></radialGradient>
+      <clipPath id="mask"><circle cx="40" cy="41" r="32"/></clipPath>
+      <path id="string" d="M44 68C55 84 76 69 91 76S120 84 122 74C124 61 101 63 106 74S139 71 161 81"/>
+     </defs>
+     <ellipse cx="44" cy="74" rx="41" ry="9" fill="url(#soft)"/>
+     <g stroke-linecap="round" fill="none"><use href="#string" stroke="#fff" stroke-width="6.5"/><use href="#string" stroke="#dda014" stroke-width="3.1"/><use href="#string" stroke="#f3bd35" stroke-width="1.8"/></g>
+     <g id="ball">
+      <circle cx="40" cy="41" r="32" stroke="white" stroke-width="5.5" fill="url(#wool)"/>
+      <g clip-path="url(#mask)" fill="none" stroke-linecap="round">
+       <g id="yarnLines" stroke="#c4870a" stroke-width="2.25">
+        <path d="M5 41Q14 6 45 7M5 52Q11 17 54 8M5 66Q14 24 60 11M10 72Q16 33 67 15M15 76Q25 42 71 19M22 76Q32 48 74 26"/>
+        <path d="M36 76Q36 48 26 34M43 76Q45 45 30 28M51 78Q53 48 35 25M59 77Q60 45 40 21M66 72Q67 47 46 18M72 67Q73 42 52 14" stroke="#ebb22b" stroke-width="7.8"/>
+        <path d="M36 76Q36 48 26 34M43 76Q45 45 30 28M51 78Q53 48 35 25M59 77Q60 45 40 21M66 72Q67 47 46 18M72 67Q73 42 52 14"/>
+        <path d="M5 48Q23 31 44 37M6 54Q22 39 46 44M8 61Q24 45 49 51M11 68Q27 52 50 58M18 73Q31 59 51 65" stroke="#f6be31" stroke-width="7.4"/>
+        <path d="M5 48Q23 31 44 37M6 54Q22 39 46 44M8 61Q24 45 49 51M11 68Q27 52 50 58M18 73Q31 59 51 65"/>
+       </g>
+       <path d="M18 31Q26 19 42 14M12 49Q23 41 34 41M35 30Q42 38 43 49" stroke="#ffe984" stroke-width="2"/>
+      </g>
+     </g>
+    </svg>
+   </button>
+   <div id="volume" aria-hidden="true">
+    <div id="fill"></div><svg><use href="#speaker"/></svg>
+    <input type="range" aria-label="猫叫音量" min="0" max="100" value="55" id="loud">
+   </div>
+   <div id="plus" role="status"></div>
+  </div>
+  <div id="actions" aria-label="试试这些动作"></div>
+ </section>
+ <section id="sheet" hidden>
+  <div id="all"></div>
+  <div id="detail" hidden>
+   <div class="row"><h2></h2><button id="back">全部动作</button></div>
+   <div id="poses"></div>
+  </div>
+ </section>
+ <section id="studio" hidden>
+  <div id="plinth"><div id="floor"></div><canvas id="big" width="800" height="800" aria-label="猫咪动作预览"></canvas></div>
+  <div id="console">
+   <div id="clips"></div>
+   <div id="control">
+    <div id="pad"></div>
+    <div id="transport">
+     <div class="row">
+      <button id="previous" aria-label="上一帧"><svg><use href="#prev"/></svg></button>
+      <button id="toggle" aria-label="暂停"><svg><use href="#pause"/></svg></button>
+      <button id="next" aria-label="下一帧"><svg style="transform:rotate(180deg)"><use href="#prev"/></svg></button>
+      <span id="counter"></span>
+     </div>
+     <input type="range" min="0" value="0" step="1" id="timeline" aria-label="动画帧">
+     <div class="row" id="speed">
+      <button data-rate=".25">0.25×</button><button data-rate=".5">0.5×</button><button data-rate="1" aria-pressed="true">1×</button>
+      <button id="bones" aria-pressed="false">显示骨骼</button>
+     </div>
+    </div>
+   </div>
+  </div>
+ </section>
+</main>
+<canvas id="cat" width="480" height="480" aria-hidden="true"></canvas>
+<div id="dot" aria-hidden="true"></div>
+<svg id="lure" hidden aria-hidden="true" viewBox="0 0 26 32">
+ <path d="M2 2v25l6.4-6.3 5 10 5-2.5-5-9.7 9 .2Z" stroke-linejoin="round" fill="#17171b" stroke="#fff" stroke-width="2"/>
+</svg>
+<script>
+'use strict';
+{{rig}}
+{{chase}}
+{{files}}
+{{behavior}}
+</script>
+</body>
+</html>
