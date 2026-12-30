@@ -13,8 +13,11 @@ for file in ../sound/meow.wav ../sound/meow2.wav ../sound/bark.wav ../sound/bark
   test -s "$file" || { echo "缺少资源 $file" >&2; exit 1; }
   cp "$file" assets/
 done
+mkdir -p cursors
+for style in laser paw yarn feather; do cp "../cursors/$style.png" "cursors/$style.png"; done
+cp ../cursors/themes.json ../cursors/theme-*.png ../cursors/THIRD-PARTY-NOTICES.txt cursors/
 go run ./cmd/resources
-go test -count=1 -v ./internal/...
+go test -count=1 -v . ./internal/...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -H=windowsgui" -o build/动物光标.exe .
 go run ./cmd/resources verify build/动物光标.exe

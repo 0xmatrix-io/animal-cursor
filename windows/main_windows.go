@@ -90,6 +90,8 @@ type app struct {
 	browser                                    uintptr
 	waitBrowser                                float64
 	cat, other                                 overlay
+	panel                                      settingsPanel
+	pointer                                    customPointer
 	display                                    desktop
 	place                                      cat.Placement
 	pair                                       cat.Pair
@@ -115,6 +117,7 @@ func (a *app) tick() {
 	a.pollUpdates()
 	t := now()
 	a.browserChanged(t)
+	a.syncPointer()
 	if a.hidden() {
 		return
 	}
@@ -170,7 +173,13 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 	}
 	switch msg {
 	case wmTray:
-		if l == 0x202 || l == 0x205 || l == 0x400 || l == 0x401 {
+		switch l {
+		case 0x202, 0x400, 0x401: // left release / keyboard activation
+			if !a.togglePanel() {
+				a.menu()
+			}
+		case 0x205:
+			a.closePanel()
 			a.menu()
 		}
 		return 0
@@ -186,8 +195,17 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 		a.rawEvent(l)
 	case 0x007E, 0x02E0, 0x001A: // display, DPI or settings changed
 		a.display.handle = 0
+		if msg == 0x007e || msg == 0x001a && w == 0x002f {
+			a.closePanel()
+		}
+	case 0x0016: // WM_ENDSESSION
+		if w != 0 {
+			a.closing = true
+			a.pointer.restore()
+		}
 	case 0x0218: // WM_POWERBROADCAST
 		if w == 4 || w == 7 || w == 18 {
+			a.closePanel()
 			a.suspended = w == 4
 			a.volume.nextDevice = 0
 			a.display.handle = 0
@@ -198,6 +216,8 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 		return 1
 	case 0x0010: // WM_CLOSE
 		a.closing = true
+		a.closePanel()
+		a.pointer.restore()
 		winDestroy.Call(hwnd)
 		return 0
 	case 0x0002: // WM_DESTROY
@@ -262,6 +282,8 @@ func (a *app) run() error {
 	}
 	defer a.cat.close()
 	defer a.other.close()
+	defer a.panel.dispose()
+	defer a.pointer.restore()
 	a.volume.begin()
 	defer a.volume.close()
 	if !a.tray(0) {

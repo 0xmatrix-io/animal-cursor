@@ -3,7 +3,6 @@ package main
 import (
 	"animal-cursor/internal/cat"
 	"animal-cursor/internal/updater"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -37,11 +36,6 @@ type notifyData struct {
 }
 
 var sizes = [3]int{58, 82, 114}
-var labels = [3]string{"小", "中", "大"}
-var distances = [3]string{"近", "中", "远"}
-var secondCats = [3]struct{ key, title string }{
-	{"off", "关闭"}, {"black", "第二只黑猫"}, {"orange", "第二只橘猫"},
-}
 
 type settings cat.Settings
 
@@ -57,16 +51,16 @@ func loadSettings() settings {
 	if dir, e := appDirectory(); e == nil {
 		data, _ = os.ReadFile(filepath.Join(dir, "settings.json"))
 	}
-	return settings(cat.DecodeSettings(data))
+	prefs := cat.DecodeSettings(data)
+	if cat.IsThemeID(prefs.CursorStyle) && pointerArt(prefs.CursorStyle) == nil {
+		prefs.CursorStyle = "system"
+	}
+	pointerImages["custom"] = restorePointerImage(&prefs)
+	return settings(prefs)
 }
 func (s settings) save() {
-	dir, err := appDirectory()
-	if err != nil || os.MkdirAll(dir, 0700) != nil {
-		return
-	}
-	data, err := json.Marshal(s)
-	if err == nil {
-		_ = os.WriteFile(filepath.Join(dir, "settings.json"), data, 0600)
+	if dir, err := appDirectory(); err == nil {
+		_ = savePreferences(dir, cat.Settings(s))
 	}
 }
 func (a *app) tray(verb uintptr) bool {
@@ -85,7 +79,7 @@ func (a *app) tray(verb uintptr) bool {
 	if a.hidden() {
 		tag = "已暂停"
 	}
-	text, _ := syscall.UTF16FromString("动物光标 · " + tag + "\n点击打开菜单")
+	text, _ := syscall.UTF16FromString("动物光标 · " + tag + "\n左键打开设置，右键打开菜单")
 	copy(data.Tip[:], text)
 	r, _, _ := notify.Call(verb, uintptr(unsafe.Pointer(&data)))
 	return r != 0
@@ -142,6 +136,7 @@ func (a *app) browserChanged(t float64) {
 	}
 }
 func (a *app) visibility() {
+	a.pointer.restore()
 	a.volume.valid = false
 	if a.hidden() {
 		a.volume.stop()
@@ -165,8 +160,13 @@ func (a *app) menu() {
 		return
 	}
 	a.tracking = true
+	a.pointer.restore()
 	a.hidePets()
-	defer func() { a.tracking = false }()
+	defer func() { a.tracking = false; a.tick() }()
+	a.popupMenu(a.owner, p, false)
+}
+
+func (a *app) popupMenu(target uintptr, p cat.Point, more bool) {
 	menu, _, _ := popup.Call()
 	if menu == 0 {
 		return
@@ -191,35 +191,51 @@ func (a *app) menu() {
 		pause = "继续追逐"
 	}
 	add(menu, 0, title+"  "+updater.Version, false, true)
-	add(menu, 1, pause, false, false)
-	partner := cat.Partner(a.prefs.Shape)
-	add(menu, 2, partner.Call, false, a.hidden())
-	separator()
-	shapes, _, _ := popup.Call()
-	for i, c := range cat.Companions {
-		add(shapes, uintptr(20+i), c.Name, c.Shape == partner.Shape, false)
-	}
-	appendItem.Call(menu, 0x10, shapes, uintptr(unsafe.Pointer(wide("伙伴 · "+partner.Name))))
-	add(menu, 3, partner.Black, a.prefs.Coat == "black", false)
-	add(menu, 4, partner.Orange, a.prefs.Coat == "orange", false)
-	if !partner.IsDog() {
-		pairMenu, _, _ := popup.Call()
-		for i, option := range secondCats {
-			add(pairMenu, uintptr(50+i), option.title, option.key == a.prefs.CompanionCat, false)
+	if !more {
+		add(menu, 1, pause, false, false)
+		partner := cat.Partner(a.prefs.Shape)
+		add(menu, 2, partner.Call, false, a.hidden())
+		separator()
+		shapes, _, _ := popup.Call()
+		for i, c := range cat.Companions {
+			add(shapes, uintptr(20+i), c.Name, c.Shape == partner.Shape, false)
 		}
-		appendItem.Call(menu, 0x10, pairMenu, uintptr(unsafe.Pointer(wide("双猫同行"))))
+		appendItem.Call(menu, 0x10, shapes, uintptr(unsafe.Pointer(wide("伙伴 · "+partner.Name))))
+		add(menu, 3, partner.Black, a.prefs.Coat == "black", false)
+		add(menu, 4, partner.Orange, a.prefs.Coat == "orange", false)
+		if !partner.IsDog() {
+			pairMenu, _, _ := popup.Call()
+			for i, option := range secondCats {
+				add(pairMenu, uintptr(50+i), option.title, option.key == a.prefs.CompanionCat, false)
+			}
+			appendItem.Call(menu, 0x10, pairMenu, uintptr(unsafe.Pointer(wide("双猫同行"))))
+		}
+		submenu, _, _ := popup.Call()
+		for i, label := range labels {
+			add(submenu, uintptr(10+i), label, i == a.prefs.Size, false)
+		}
+		appendItem.Call(menu, 0x10, submenu, uintptr(unsafe.Pointer(wide("大小 · "+labels[a.prefs.Size]))))
+		distanceMenu, _, _ := popup.Call()
+		for i, label := range distances {
+			add(distanceMenu, uintptr(30+i), label, i == a.prefs.Distance, false)
+		}
+		appendItem.Call(menu, 0x10, distanceMenu, uintptr(unsafe.Pointer(wide("停下距离 · "+distances[a.prefs.Distance]))))
+		cursorMenu, _, _ := popup.Call()
+		for i, style := range cat.CursorStyles {
+			add(cursorMenu, uintptr(60+i), style.Title, a.prefs.CursorStyle == style.Key, false)
+		}
+		if len(themes) > 0 {
+			styles, _, _ := popup.Call()
+			for i, theme := range themes {
+				add(styles, themeStartID+uintptr(i), theme.Name, a.prefs.CursorStyle == theme.ID, false)
+			}
+			appendItem.Call(styles, 0x800, 0, 0)
+			add(styles, themeSourcesID, "来源", false, false)
+			appendItem.Call(cursorMenu, 0x10, styles, uintptr(unsafe.Pointer(wide("更多样式"))))
+		}
+		appendItem.Call(menu, 0x10, cursorMenu, uintptr(unsafe.Pointer(wide("鼠标样式"))))
+		add(menu, 5, partner.Sound, a.prefs.Sound, false)
 	}
-	submenu, _, _ := popup.Call()
-	for i, label := range labels {
-		add(submenu, uintptr(10+i), label, i == a.prefs.Size, false)
-	}
-	appendItem.Call(menu, 0x10, submenu, uintptr(unsafe.Pointer(wide("大小 · "+labels[a.prefs.Size]))))
-	distanceMenu, _, _ := popup.Call()
-	for i, label := range distances {
-		add(distanceMenu, uintptr(30+i), label, i == a.prefs.Distance, false)
-	}
-	appendItem.Call(menu, 0x10, distanceMenu, uintptr(unsafe.Pointer(wide("停下距离 · "+distances[a.prefs.Distance]))))
-	add(menu, 5, partner.Sound, a.prefs.Sound, false)
 	separator()
 	add(menu, 6, "打开游乐场", false, false)
 	separator()
@@ -234,12 +250,19 @@ func (a *app) menu() {
 	add(menu, 41, check, false, a.updates.job != nil)
 	separator()
 	add(menu, 7, "退出动物光标", false, false)
-	setForeground.Call(a.owner)
+	setForeground.Call(target)
 	// TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY
-	choice, _, _ := showMenu.Call(menu, 0x182, uintptr(p.X), uintptr(p.Y), a.owner, 0)
-	postMessage.Call(a.owner, 0, 0, 0)
+	flags := uintptr(0x182)
+	if more {
+		flags |= 8
+	} // Align the popup's right edge to the ellipsis.
+	choice, _, _ := showMenu.Call(menu, flags, uintptr(p.X), uintptr(p.Y), target, 0)
+	postMessage.Call(target, 0, 0, 0)
 	// Defer commands until after TrackPopupMenu's modal loop.
 	if choice != 0 {
+		if more && choice != 40 {
+			a.closePanel()
+		}
 		postMessage.Call(a.owner, wmCommand, choice, 0)
 	}
 }
@@ -291,6 +314,14 @@ func (a *app) command(choice uintptr) {
 		if !cat.Partner(a.prefs.Shape).IsDog() {
 			a.prefs.CompanionCat = secondCats[choice-50].key
 		}
+	case 60, 61, 62, 63, 64:
+		a.prefs.CursorStyle = cat.CursorStyles[choice-60].Key
+	case customID:
+		a.editPointer()
+		return
+	case themeSourcesID:
+		a.showThemeSources()
+		return
 	case 20, 21, 22, 23:
 		a.prefs.Shape = cat.Companions[choice-20].Shape
 		if cat.Partner(old.Shape).IsDog() != cat.Partner(a.prefs.Shape).IsDog() {
@@ -301,6 +332,10 @@ func (a *app) command(choice uintptr) {
 		a.prefs.Distance = int(choice - 30)
 	case 10, 11, 12:
 		a.prefs.Size = int(choice - 10)
+	default:
+		if theme, ok := themeForCommand(choice); ok && pointerArt(theme.ID) != nil {
+			a.prefs.CursorStyle = theme.ID
+		}
 	}
 	if old != a.prefs {
 		if cat.Settings(old).Paired() != cat.Settings(a.prefs).Paired() {
@@ -311,4 +346,23 @@ func (a *app) command(choice uintptr) {
 		a.tray(1)
 	}
 	a.tick()
+}
+
+func (a *app) showThemeSources() {
+	const name = "THIRD-PARTY-NOTICES.txt"
+	a.closePanel()
+	dir, err := appDirectory()
+	if err == nil {
+		err = os.MkdirAll(dir, 0700)
+	}
+	notes, e := pointerFiles.ReadFile("cursors/" + name)
+	path := filepath.Join(dir, name)
+	if err != nil || e != nil || os.WriteFile(path, notes, 0600) != nil {
+		alert("无法读取光标来源与授权说明。")
+		return
+	}
+	r, _, _ := shellOpen.Call(a.owner, uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(path))), 0, 0, 1)
+	if r <= 32 {
+		alert("无法打开授权说明。\n" + path)
+	}
 }

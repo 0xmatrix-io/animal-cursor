@@ -1,0 +1,146 @@
+[
+  {
+    "id": "theme-calico",
+    "name": "三花猫",
+    "hotX": 1,
+    "hotY": 2
+  },
+  {
+    "id": "theme-neko-pixel",
+    "name": "草莓粉",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-neko-cyber",
+    "name": "赛博霓虹",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-neko-vapor",
+    "name": "蒸汽波",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-neko-noir",
+    "name": "黑曜石",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-veyra-dark",
+    "name": "夜色像素",
+    "hotX": 4,
+    "hotY": 2
+  },
+  {
+    "id": "theme-veyra-light",
+    "name": "牛奶像素",
+    "hotX": 4,
+    "hotY": 2
+  },
+  {
+    "id": "theme-pixel-hand",
+    "name": "像素手",
+    "hotX": 11,
+    "hotY": 5
+  },
+  {
+    "id": "theme-fish",
+    "name": "小蓝鱼",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-bone",
+    "name": "小骨头",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-butterfly",
+    "name": "蝴蝶",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-cherry-blossom",
+    "name": "樱花",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-cheese-wedge",
+    "name": "奶酪",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-strawberry",
+    "name": "草莓",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-magic-wand",
+    "name": "魔法棒",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-ribbon",
+    "name": "蝴蝶结",
+    "hotX": 2,
+    "hotY": 2
+  },
+  {
+    "id": "theme-m3e",
+    "name": "淡紫圆角",
+    "hotX": 6,
+    "hotY": 5
+  },
+  {
+    "id": "theme-pointer",
+    "name": "柠檬黄",
+    "hotX": 5,
+    "hotY": 5
+  },
+  {
+    "id": "theme-cursor",
+    "name": "湖水蓝",
+    "hotX": 6,
+    "hotY": 6
+  },
+  {
+    "id": "theme-pointer-2",
+    "name": "薄荷绿",
+    "hotX": 5,
+    "hotY": 5
+  },
+  {
+    "id": "theme-navigation",
+    "name": "指南针",
+    "hotX": 16,
+    "hotY": 4
+  },
+  {
+    "id": "theme-paper-plane-tilt",
+    "name": "纸飞机",
+    "hotX": 26,
+    "hotY": 5
+  },
+  {
+    "id": "theme-crosshair",
+    "name": "瞄准星",
+    "hotX": 16,
+    "hotY": 16
+  },
+  {
+    "id": "theme-cursor-click",
+    "name": "轻点",
+    "hotX": 6,
+    "hotY": 6
+  }
+]

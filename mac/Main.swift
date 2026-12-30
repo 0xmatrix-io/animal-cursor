@@ -5,6 +5,10 @@ enum AnimalCursor {
     @MainActor
     static func main() {
         let args = CommandLine.arguments
+        if args.dropFirst().first == "--pointer-session" {
+            NativePointer.runSession(args)
+            return
+        }
         let app = NSApplication.shared
         if args.contains("--check") || args.contains("--check-core") {
             app.setActivationPolicy(.prohibited)
@@ -27,6 +31,15 @@ enum AnimalCursor {
         audio.stop()
         print("OK · non-activating mouse-transparent panel · output observer start/stop")
         guard resources else { return }
+        for style in ["paw", "laser", "yarn", "feather"] {
+            precondition(ArrowImage.load(style)?.isVisible == true, "Missing or invisible pointer " + style)
+        }
+        precondition(CursorTheme.all.count >= 8)
+        for theme in CursorTheme.all {
+            precondition(ArrowImage.load(theme.id)?.isVisible == true, "Invalid theme " + theme.id)
+        }
+        precondition(Bundle.main.url(forResource: "THIRD-PARTY-NOTICES", withExtension: "txt") != nil)
+        print("OK · 4 native pointer styles + \(CursorTheme.all.count) themes at 1×, 2× and 4×")
         let atlases = Atlases()
         var errors = [String]()
         var frontSheets = 0

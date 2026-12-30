@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // Rounded kittens retain the original filenames. Each variant identifies
@@ -47,8 +48,43 @@ func (c Companion) Voice(up bool) string {
 type Settings struct {
 	Coat, Shape              string
 	CompanionCat             string `json:"companionCat"`
+	CursorStyle              string
+	CursorPNG                string `json:",omitempty"`
+	CursorSize               int
+	CursorHotX, CursorHotY   float64
 	Size, Distance           int
 	Sound, DisableAutoUpdate bool
+}
+
+var CursorStyles = [...]struct{ Key, Title string }{
+	{"system", "系统默认"}, {"laser", "激光红点"}, {"paw", "猫爪"}, {"yarn", "毛线球"}, {"feather", "逗猫羽毛"}, {"custom", "自定义"},
+}
+
+func cursorStyle(value string) string {
+	if IsThemeID(value) {
+		return value
+	}
+	for _, style := range CursorStyles {
+		if style.Key == value {
+			return value
+		}
+	}
+	return "system"
+}
+
+// Theme keys also enter an HTML attribute. Accept a short, plain identifier
+// only; the desktop loader then checks it against the embedded catalog.
+func IsThemeID(key string) bool {
+	id, ok := strings.CutPrefix(key, "theme-")
+	if !ok || len(id) == 0 || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func (s Settings) Paired() bool {
@@ -56,7 +92,7 @@ func (s Settings) Paired() bool {
 }
 
 func DecodeSettings(data []byte) Settings {
-	s := Settings{Coat: "black", Shape: "round", Size: 1, Distance: 1, Sound: true}
+	s := Settings{Coat: "black", Shape: "round", Size: 1, Distance: 1, Sound: true, CursorSize: 32, CursorHotX: .5, CursorHotY: .5}
 	if len(data) > 0 {
 		_ = json.Unmarshal(data, &s)
 	}
@@ -67,6 +103,19 @@ func DecodeSettings(data []byte) Settings {
 		s.CompanionCat = "off"
 	}
 	s.Shape = Partner(s.Shape).Shape
+	s.CursorStyle = cursorStyle(s.CursorStyle)
+	if s.CursorSize < 16 || s.CursorSize > 64 {
+		s.CursorSize = 32
+	}
+	if s.CursorHotX < 0 || s.CursorHotX > 1 {
+		s.CursorHotX = .5
+	}
+	if s.CursorHotY < 0 || s.CursorHotY > 1 {
+		s.CursorHotY = .5
+	}
+	if s.CursorPNG == "" && s.CursorStyle == "custom" {
+		s.CursorStyle = "system"
+	}
 	if s.Size < 0 || s.Size > 2 {
 		s.Size = 1
 	}
@@ -98,6 +147,10 @@ func Playground(src []byte, prefs Settings) []byte {
 	if prefs.Distance != 1 {
 		value := fmt.Sprintf(`data-distance="%.0f"`, FollowDistance(prefs.Distance, 1))
 		src = bytes.Replace(src, []byte(`data-distance="22"`), []byte(value), 1)
+	}
+	// The local PNG and click coordinates must never enter the exported HTML.
+	if style := cursorStyle(prefs.CursorStyle); style != "system" && style != "custom" {
+		src = bytes.Replace(src, []byte(`data-cursor-style="system"`), []byte(`data-cursor-style="`+style+`"`), 1)
 	}
 	other := prefs.CompanionCat
 	if other != "black" && other != "orange" {

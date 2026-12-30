@@ -151,7 +151,7 @@ func TestPlaygroundDistance(t *testing.T) {
 
 func TestCompanionPreferences(t *testing.T) {
 	legacy := DecodeSettings([]byte(`{"Coat":"orange","Size":0,"Distance":2,"Sound":false,"DisableAutoUpdate":true}`))
-	if legacy != (Settings{Coat: "orange", Shape: "round", CompanionCat: "off", Size: 0, Distance: 2, Sound: false, DisableAutoUpdate: true}) {
+	if legacy != (Settings{Coat: "orange", Shape: "round", CompanionCat: "off", CursorStyle: "system", CursorSize: 32, CursorHotX: .5, CursorHotY: .5, Size: 0, Distance: 2, Sound: false, DisableAutoUpdate: true}) {
 		t.Fatal("unexpected legacy preferences", legacy)
 	}
 	for _, shape := range []string{"slim", "puppy", "golden", "round", "golden", "puppy", "slim"} {
@@ -166,6 +166,22 @@ func TestCompanionPreferences(t *testing.T) {
 	}
 	if got := DecodeSettings([]byte(`{"Coat":"bad","Shape":"unknown","Distance":-1,"Size":9}`)); got != DecodeSettings(nil) {
 		t.Fatal("unknown settings did not fall back", got)
+	}
+}
+
+func TestCursorPreference(t *testing.T) {
+	for i, key := range []string{"system", "laser", "paw", "yarn", "feather"} {
+		p := DecodeSettings([]byte(`{"CursorStyle":"` + key + `","Shape":"golden","companionCat":"orange"}`))
+		b, err := json.Marshal(p)
+		if err != nil || DecodeSettings(b) != p || p.CursorStyle != key || CursorStyles[i].Key != key || p.CompanionCat != "orange" || p.Shape != "golden" {
+			t.Fatal("cursor did not survive settings round trip", p, err)
+		}
+		if got := string(Playground([]byte(`<html data-cursor-style="system">`), p)); got != `<html data-cursor-style="`+key+`">` {
+			t.Fatal("playground lost the cursor selection", got)
+		}
+	}
+	if DecodeSettings([]byte(`{"CursorStyle":"unknown"}`)) != DecodeSettings(nil) {
+		t.Fatal("invalid cursor should revert to system")
 	}
 }
 

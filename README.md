@@ -1,12 +1,30 @@
 # 动物光标 · Animal Cursor
 
+**1.9.4**　左键点击菜单栏或托盘的猫脸，打开实时预览面板。右键仍可打开菜单。
+
+![设置面板](docs/panel.png)
+
+### 更换鼠标样式
+
+在「鼠标样式」里直接选激光红点、猫爪、毛线球或逗猫羽毛，也可以进入「更多样式」按页挑选 24 个新图案。点选后先看面板上的效果，关闭面板即可在桌面使用。选「系统默认」、暂停或正常退出都能恢复原箭头。打开 [CursorGallery.html](CursorGallery.html) 可以离线试用。
+
+![24 款新增光标](docs/themes.png)
+
+选「自定义」可导入单帧 PNG。文件最大 8 MiB，宽高均不超过 4096 像素，建议用透明背景。将大小调至 16 至 64，点击或拖动定位圆点来设置点击位置。点击「使用」后，图片和点击位置仅保存在本机，游乐场不会复制个人图片。可再次编辑、更换图片或切回系统指针。
+
+![编辑图片与点击位置](docs/custom.png)
+
+桌面程序只替换普通箭头，保留文本、链接、缩放和应用自己绘制的光标。Windows 使用 SetSystemCursor，Mac 通过系统窗口服务的非公开接口注册临时图案，受系统版本影响，接口不可用时保留原箭头。Mac 的辅助进程在主程序结束或设置暂停后恢复本次替换前的图案。打开设置期间暂时显示系统指针。
+
+本版已包含适配的第三方光标图案和各自的版权信息。详见[素材来源和许可](cursors/THIRD-PARTY-NOTICES.txt)，也可以在「更多样式」中点「来源」。
+
 会追光标的桌面小狗和小猫。冲刺时突然停下，前爪撑地，屁股顺着惯性甩向一侧。高速拐弯时，后脚会滑出弯外，再蹬地追上来。
 
 [下载 Windows x64](https://github.com/0xmatrix-io/animal-cursor/releases/latest/download/AnimalCursor-Windows-x64.exe) · [下载 macOS 14+ Apple 芯片版](https://github.com/0xmatrix-io/animal-cursor/releases/latest/download/AnimalCursor-macOS-arm64.dmg) · [所有版本](https://github.com/0xmatrix-io/animal-cursor/releases)
 
 ![两只黑猫碰鼻、击掌、追逐换位、翻滚和对话](docs/two-cats.gif)
 
-**双猫同行**　选择「圆润幼猫」或「轻巧小猫」，在「双猫同行」中选第二只猫的毛色。想养两只黑猫，就把第一只设成黑猫，再选「第二只黑猫」。也可以一黑一橘，或者两只橘猫。
+**双猫同行**　选择「圆润幼猫」或「轻巧小猫」，在「双猫同行」中选第二只猫的毛色。想养两只黑猫，就把毛色和双猫同行都设成「黑猫」。也可以一黑一橘，或者两只橘猫。
 
 两只猫会错开脚步追光标。停下鼠标约 2 秒，它们会凑近碰鼻。接下来会随机击掌、追逐换位、轮流翻滚，或一唱一和地打招呼。清醒时，两次互动之间会歇上约 4 到 7 秒。移动鼠标就会继续追，点击时由第一只猫去拍。选「关闭」可恢复单猫。切换到狗狗时，第二只猫会暂时离开。
 
@@ -24,7 +42,7 @@
 - **macOS**　打开 DMG，把动物光标拖入“应用程序”，从那里启动。点击菜单栏的猫脸即可设置。请勿直接从磁盘映像运行。
 - **网页**　下载项目后打开 Playground.html，可离线试用和逐帧查看动作。试试拖动毛线球、双击示例文件，或用加减键调整音量。
 
-桌面版保留系统指针，桌面伙伴不会挡住点击。选择「圆润幼猫」或「轻巧小猫」可以切回黑猫和橘猫。显示大小和停下距离也能调整。静音时不播放。偏好设置保存在本机。
+桌面版默认使用系统指针，桌面伙伴不会挡住点击。选择「圆润幼猫」或「轻巧小猫」可以切回黑猫和橘猫。显示大小和停下距离也能调整。静音时不播放。偏好设置保存在本机。
 
 ## 自动更新
 
@@ -54,6 +72,8 @@
 ```sh
 npm ci
 node build.cjs
+node cursors/build.cjs
+node build.cjs
 node qa.cjs
 node companioncheck.cjs
 node idlecheck.cjs
@@ -74,6 +94,6 @@ node export.cjs
 
 ## 参考与音效
 
-[原始交互视频](https://x.com/bitan_builds/status/2136065279038029899/video/1) 提供玩法参考。[AnimalCursor](https://github.com/Lergo55/meow-cursor) 提供距离步态与双向滚动的交互思路。角色和动画独立制作，未打包原帖视频或参考仓库素材。
+[原始交互视频](https://x.com/bitan_builds/status/2136065279038029899/video/1) 提供玩法参考。[AnimalCursor](https://github.com/Lergo55/meow-cursor) 提供距离步态与双向滚动的交互思路。伙伴角色和动画独立制作，未打包原帖视频或 meow-cursor 的素材。
 
 两声猫叫取自 Luke100000 的 [Kitten meows](https://freesound.org/people/Luke100000/sounds/476918/)，按 CC0 1.0 公开。小狗短吠由 Sound 生成。音效来源和处理方法详见 [sound/SOURCE.md](sound/SOURCE.md)。

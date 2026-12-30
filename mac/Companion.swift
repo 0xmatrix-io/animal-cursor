@@ -3,6 +3,12 @@ import AppKit
 @MainActor
 final class Companion: NSObject, NSApplicationDelegate {
     private let panel = CatPanel()
+    private let nativePointer = NativePointer()
+    private let settings = AnimalSettings()
+    private var cursorEditor: CustomCursorEditor?
+    private var menuForSecondaryClick: NSMenu?
+    private var controlsOpen = false
+    private var pointerStyle = PanelPointer.system
     private let speaker = AnimalSounds()
     private let audio = OutputAudio()
     private let updater = UpdateController()
@@ -30,9 +36,15 @@ final class Companion: NSObject, NSApplicationDelegate {
         size = CatSize(rawValue: defaults.integer(forKey: "size")) ?? .regular
         distance = FollowDistance(rawValue: defaults.integer(forKey: "distance")) ?? .medium
         soundEnabled = defaults.object(forKey: "sound") as? Bool ?? true
+        pointerStyle = PanelPointer(rawValue: defaults.string(forKey: "cursorStyle") ?? "") ?? .system
+        if pointerStyle == .custom && CustomCursorStore.load() == nil { setPointer(.system) }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status?.button?.image = Self.statusIcon()
         status?.button?.setAccessibilityLabel("动物光标")
+        status?.button?.target = self
+        status?.button?.action = #selector(openControls(_:))
+        status?.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        settings.didClose = { [weak self] in self?.controlsDidClose() }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
                      NSWorkspace.sessionDidResignActiveNotification] {
@@ -56,6 +68,10 @@ final class Companion: NSObject, NSApplicationDelegate {
     func applicationDidChangeScreenParameters(_ notification: Notification) { panel.updateScreens() }
 
     func applicationWillTerminate(_ notification: Notification) {
+        settings.didClose = nil
+        cursorEditor?.didClose = nil
+        cursorEditor?.close()
+        settings.close()
         updater.stop()
         suspend()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -68,6 +84,8 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     @objc private func sleep(_ notification: Notification) {
         sleeping = true
+        cursorEditor?.close()
+        settings.close()
         refreshVisibility()
     }
 
@@ -89,6 +107,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     private func suspend() {
+        nativePointer.stop()
         timer?.invalidate()
         timer = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
@@ -100,11 +119,12 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     private func refreshVisibility() {
         updateMenu()
-        if hidden {
+        if hidden || controlsOpen {
             suspend()
             return
         }
         guard timer == nil else { return }
+        nativePointer.start(style: pointerStyle.rawValue)
         motion = CatMotion()
         audio.start()
         // Observe only mouse buttons and scrolling. Window Server retains all input routing.
@@ -127,7 +147,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     @objc private func timerFired(_ timer: Timer) { tick() }
 
     private func tick() {
-        guard !hidden else { return }
+        guard !hidden, !controlsOpen else { return }
         let point = NSEvent.mouseLocation
         let time = now
         let buttons = NSEvent.pressedMouseButtons & 7
@@ -168,42 +188,113 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     @objc private func selectCoat(_ item: NSMenuItem) {
-        guard let name = item.representedObject as? String, let choice = Coat(rawValue: name) else { return }
-        look.coat = choice
-        defaults.set(choice.rawValue, forKey: "coat")
-        updateMenu()
-        tick()
+        if let value = Coat(rawValue: item.representedObject as? String ?? "") { apply(.coat(value)) }
     }
 
     @objc private func selectShape(_ item: NSMenuItem) {
-        guard let name = item.representedObject as? String, let choice = CatShape(rawValue: name) else { return }
-        if look.shape.voice != choice.voice { speaker.stop() }
-        look.shape = choice
-        defaults.set(choice.rawValue, forKey: "shape")
-        updateMenu()
-        tick()
+        if let value = CatShape(rawValue: item.representedObject as? String ?? "") { apply(.shape(value)) }
     }
 
     @objc private func selectCompanion(_ item: NSMenuItem) {
-        guard let value = item.representedObject as? String, let cat = CompanionCat(rawValue: value) else { return }
-        companionCat = cat
-        defaults.set(cat.rawValue, forKey: "companionCat")
-        updateMenu()
-        tick()
+        if let value = CompanionCat(rawValue: item.representedObject as? String ?? "") { apply(.companion(value)) }
     }
 
     @objc private func selectSize(_ item: NSMenuItem) {
-        guard let choice = CatSize(rawValue: item.tag) else { return }
-        size = choice
-        defaults.set(size.rawValue, forKey: "size")
-        updateMenu()
-        tick()
+        if let value = CatSize(rawValue: item.tag) { apply(.size(value)) }
     }
 
     @objc private func selectDistance(_ item: NSMenuItem) {
-        guard let choice = FollowDistance(rawValue: item.tag) else { return }
-        distance = choice
-        defaults.set(distance.rawValue, forKey: "distance")
+        if let value = FollowDistance(rawValue: item.tag) { apply(.distance(value)) }
+    }
+
+    @objc private func selectPointer(_ item: NSMenuItem) {
+        if let value = PanelPointer(rawValue: item.representedObject as? String ?? "") { apply(.pointer(value)) }
+    }
+
+    private var panelState: PanelSnapshot {
+        PanelSnapshot(look: look, companion: companionCat, size: size, distance: distance, pointer: pointerStyle,
+                      sound: soundEnabled, paused: hidden, version: updater.version, playground: playground != nil,
+                      automatic: updater.automatic, busy: updater.busy, updateLabel: updater.label)
+    }
+
+    @objc private func openControls(_ sender: NSStatusBarButton) {
+        if let cursorEditor { cursorEditor.show(); return }
+        if settings.visible { settings.close(); return }
+        guard !controlsOpen else { return }
+        controlsOpen = true
+        suspend()
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true {
+            let edge = sender.isFlipped ? sender.bounds.maxY + 4 : sender.bounds.minY - 4
+            menuForSecondaryClick?.popUp(positioning: nil, at: NSPoint(x: 0, y: edge), in: sender)
+            controlsDidClose()
+        } else {
+            settings.show(at: sender, state: panelState) { [weak self] in self?.apply($0) }
+            if !settings.visible { controlsDidClose() }
+        }
+    }
+
+    private func controlsDidClose() {
+        guard cursorEditor == nil else { return }
+        controlsOpen = false
+        refreshVisibility()
+    }
+
+    private func setPointer(_ value: PanelPointer) {
+        pointerStyle = value
+        defaults.set(value.rawValue, forKey: "cursorStyle")
+    }
+
+    @objc private func editPointer() {
+        guard cursorEditor == nil else { return }
+        let editor = CustomCursorEditor()
+        cursorEditor = editor
+        editor.didClose = { [weak self] saved in
+            guard let self else { return }
+            self.cursorEditor = nil
+            if saved { self.setPointer(.custom) }
+            self.controlsDidClose()
+        }
+        settings.close()
+        // Let status menu tracking end before attaching the system file picker.
+        Task { @MainActor [weak self] in self?.cursorEditor?.show() }
+    }
+
+    // The popover and the secondary-click menu share a single settings path.
+    private func apply(_ action: PanelAction) {
+        switch action {
+        case .shape(let value):
+            if look.shape.voice != value.voice { speaker.stop() }
+            look.shape = value
+            defaults.set(value.rawValue, forKey: "shape")
+        case .coat(let value):
+            look.coat = value
+            defaults.set(value.rawValue, forKey: "coat")
+        case .companion(let value):
+            companionCat = value
+            defaults.set(value.rawValue, forKey: "companionCat")
+        case .size(let value):
+            size = value
+            defaults.set(value.rawValue, forKey: "size")
+        case .distance(let value):
+            distance = value
+            defaults.set(value.rawValue, forKey: "distance")
+        case .pointer(let value):
+            if value == .custom && (pointerStyle == .custom || CustomCursorStore.load() == nil) {
+                editPointer()
+                return
+            }
+            setPointer(value)
+        case .editPointer: editPointer(); return
+        case .pause: togglePause(); return
+        case .sound: toggleSound(); return
+        case .vocalize: previewSound(); return
+        case .toggleAutomatic: toggleAutomaticUpdates(); return
+        case .playground: settings.close(); openPlayground(); return
+        case .checkUpdate: settings.close(); checkForUpdates(); return
+        case .close: settings.close(); return
+        case .quit: quit(); return
+        }
         updateMenu()
         tick()
     }
@@ -220,6 +311,8 @@ final class Companion: NSObject, NSApplicationDelegate {
             let source = try String(contentsOf: original, encoding: .utf8)
             let html = look.playgroundHTML(source, soundEnabled: soundEnabled, companionCat: companionCat)
                 .replacingOccurrences(of: #"data-distance="22""#, with: #"data-distance="\#(distance.rawValue)""#)
+                .replacingOccurrences(of: #"data-cursor-style="system""#,
+                                      with: #"data-cursor-style="\#(pointerStyle == .custom ? "system" : pointerStyle.rawValue)""#)
             try html.write(to: copy, atomically: true, encoding: .utf8)
             return copy
         } catch {
@@ -326,6 +419,36 @@ final class Companion: NSObject, NSApplicationDelegate {
             option.tag = candidate.rawValue
             option.state = distance == candidate ? .on : .off
         }
+        let pointers = NSMenu()
+        let pointerItem = NSMenuItem(title: "鼠标样式 · \(pointerStyle.title)", action: nil, keyEquivalent: "")
+        pointerItem.submenu = pointers
+        pointerItem.image = NSImage(systemSymbolName: "cursorarrow", accessibilityDescription: nil)
+        menu.addItem(pointerItem)
+        for style in PanelPointer.basics {
+            let item = command(style.title, #selector(selectPointer), in: pointers)
+            item.representedObject = style.rawValue
+            item.state = pointerStyle == style ? .on : .off
+        }
+        if !PanelPointer.themes.isEmpty {
+            let choices = NSMenu()
+            let more = NSMenuItem(title: "更多样式", action: nil, keyEquivalent: "")
+            more.submenu = choices
+            more.state = pointerStyle.theme == nil ? .off : .on
+            pointers.addItem(more)
+            for style in PanelPointer.themes {
+                let item = command(style.title, #selector(selectPointer), in: choices)
+                item.representedObject = style.rawValue
+                item.state = pointerStyle == style ? .on : .off
+                if let file = style.theme?.imageURL, let icon = NSImage(contentsOf: file) {
+                    icon.size = NSSize(width: 20, height: 20)
+                    item.image = icon
+                }
+            }
+        }
+        if pointerStyle == .custom {
+            pointers.addItem(.separator())
+            _ = command("编辑自定义鼠标…", #selector(editPointer), in: pointers)
+        }
         command(look.shape.voice.soundTitle, #selector(toggleSound)).state = soundEnabled ? .on : .off
         menu.addItem(.separator())
         if playground != nil {
@@ -335,7 +458,8 @@ final class Companion: NSObject, NSApplicationDelegate {
         command("自动更新", #selector(toggleAutomaticUpdates)).state = updater.automatic ? .on : .off
         menu.addItem(.separator())
         command("退出动物光标", #selector(quit), symbol: "power").keyEquivalent = "q"
-        status?.menu = menu
+        menuForSecondaryClick = menu
+        settings.refresh(panelState)
     }
 
     private static func statusIcon() -> NSImage {

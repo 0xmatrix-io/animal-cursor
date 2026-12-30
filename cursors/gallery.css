@@ -1,0 +1,60 @@
+/* The preview is a separate copy of the playable stage. */
+#actions,#files,header nav{display:none}
+body{--paper:#f4f3ef;background:#e2e0db;--dock:#fffdfb;--muted:#676662;--hover:#100c0409;--tab:#ebeae7}
+#app,html[data-cursor-style] #arena,#arena *,#gallery [data-cursor]{cursor:var(--pointer,auto)}
+#brand{gap:10px}
+#tone{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;margin-left:-7px}
+#tone:hover{background:#ffffff80}
+#tone svg{stroke:currentColor;stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#tone svg>g,.night #tone svg>path{display:none}
+.night #tone svg>g{display:block}
+#arena{isolation:isolate}
+#finger{position:fixed;pointer-events:none;top:0;left:0;z-index:120;width:32px;height:32px}
+#gallery{position:relative;align-self:center;display:grid;justify-items:center;width:min(880px,95%);gap:13px;margin:0 auto clamp(16px,4.4vh,44px)}
+#gallery [role=tablist]{display:flex;align-items:center;gap:3px;background:var(--tab);border-radius:99px;padding:4px}
+#gallery [role=tab]{font-size:14px;line-height:1;font-weight:550;min-height:35px;padding-inline:clamp(15px,2.1vw,28px);color:var(--muted);border-radius:50px}
+#gallery [role=tab][aria-selected=true]{color:var(--ink);background:var(--dock);box-shadow:0 2px 7px #221e140d,0 1px 2px #221e1412;font-weight:650}
+#gallery [role=tabpanel]{--cols:8;background:var(--dock);display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:4px;padding:7px;width:100%;border-radius:26px;box-shadow:0 2px 4px #38251509,0 12px 30px #3825150c}
+#gallery #styles3{--cols:5;width:min(100%,600px)}
+#gallery [data-cursor]{display:flex;align-items:center;flex-direction:column;justify-content:center;gap:7px;min-height:clamp(90px,13.6vh,117px);font-size:14px;border-radius:20px;line-height:1.5;font-weight:550}
+#gallery [data-cursor]>*{pointer-events:none}
+#gallery img,#gallery svg{width:clamp(43px,6.4vh,55px);height:auto;aspect-ratio:1;margin:0;transition:transform .18s cubic-bezier(.18,.89,.33,1.2);transform:translate(var(--x,0),var(--y,0)) scale(var(--s,1))}
+#gallery .pixel{image-rendering:pixelated}
+#gallery [data-cursor^=theme-neko] .pixel{--x:12%;--s:.88}
+#gallery [data-cursor^=theme-veyra] .pixel{--x:8%;--y:5%;--s:1.08}
+#gallery [data-cursor=theme-m3e] img{--x:14%;--y:6%;--s:1.16}
+#gallery [data-cursor][aria-pressed=true]{background:#ffda70;color:#18140c}
+#gallery button:focus-visible{outline-offset:-2px}
+@media(hover:hover){
+ #gallery [data-cursor]:hover :is(img,svg){transform:translate(var(--x,0),calc(var(--y,0px) - 2px)) scale(calc(var(--s,1) * 1.065))}
+ #gallery [data-cursor]:not([aria-pressed=true]):hover,#gallery [role=tab]:not([aria-selected=true]):hover{background:var(--hover)}
+}
+body.night{--paper:#202127;--ink:#f7f6f3;background:#111217;color:var(--ink);--dock:#34353d;--muted:#cdced4;--hover:#ffffff10;--tab:#17181e}
+.night #brand svg{filter:drop-shadow(0 0 1.2px #fffe)}
+.night #gallery,.night #styleButton{color:var(--ink)}
+.night #styleButton{background:var(--dock)}
+.night #shapeMenu,.night #volume,.night #plus{color:#141411}
+.night #mute:hover,.night #tone:hover{background:#fff1}
+.night #shapeMenu button:hover{background:#ececeb}
+@media(max-width:690px){
+ #gallery{gap:10px;margin-bottom:clamp(11px,3.7vh,30px)}
+ #gallery [role=tabpanel]{--cols:4;gap:2px;padding:4px;border-radius:20px}
+ #gallery [role=tab]{font-size:13px;min-height:34px}
+ #gallery [data-cursor]{font-size:clamp(11px,3.3vw,14px);min-height:clamp(68px,10vh,92px);border-radius:16px;gap:4px}
+ #gallery img,#gallery svg{width:clamp(35px,10.6vw,46px)}
+}
+@media(max-width:620px){
+ header{grid-template-columns:auto 1fr auto auto;column-gap:5px}
+ #brand{gap:5px}
+ #tone{margin:0;width:30px;height:32px}
+}
+@media(max-width:405px){h1{font-size:16px}#brand svg{width:25px}header{padding-inline:9px;gap:4px}}
+@media(max-width:353px){#brand h1{display:none}#brand svg{width:31px}}
+@media(max-height:485px){
+ #gallery{margin-bottom:10px;gap:5px;width:min(800px,97%)}
+ #gallery [role=tablist]{padding:3px}
+ #gallery [role=tab]{min-height:27px;font-size:12px}
+ #gallery [role=tabpanel]{padding:4px;border-radius:17px}
+ #gallery [data-cursor]{min-height:55px;font-size:12px;gap:0;border-radius:14px}
+ #gallery svg,#gallery img{width:32px}
+}
