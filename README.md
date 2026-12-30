@@ -94,6 +94,6 @@ node export.cjs
 
 ## 参考与音效
 
-[原始交互视频](https://x.com/bitan_builds/status/2136065279038029899/video/1) 提供玩法参考。[AnimalCursor](https://github.com/Lergo55/meow-cursor) 提供距离步态与双向滚动的交互思路。伙伴角色和动画独立制作，未打包原帖视频或 meow-cursor 的素材。
+[原始交互视频](https://x.com/bitan_builds/status/2136065279038029899/video/1) 提供玩法参考。伙伴角色和动画独立制作，未打包原帖视频。
 
 两声猫叫取自 Luke100000 的 [Kitten meows](https://freesound.org/people/Luke100000/sounds/476918/)，按 CC0 1.0 公开。小狗短吠由 Sound 生成。音效来源和处理方法详见 [sound/SOURCE.md](sound/SOURCE.md)。
