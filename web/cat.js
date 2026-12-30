@@ -189,8 +189,8 @@ function catPose(action,dir,t) {
     legs.push({lifted,start,knee,foot,toe,fore,near:-side*sign>.01||abs(side)<.01&&front>0&&fore,raise,sign,depth:x*front-y*side});
   }
   legs.sort((a,b)=>a.depth-b.depth);
-  return {target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
-      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex};
+  return frontCatTail({target,rise,dip,action,t,q,angle,look,roll,zoom,front,side,head,headTilt,chest,rear,tail,legs,asleep,
+      rest,seat,stretch,mew,bliss,impact,paw,squish,tucked,leap,lift,breath,flex},false);
 }
 
 function renderCat(ctx,action,dir,t,orange=false,bones=false,opts={}) {

@@ -3,6 +3,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 let b=await chromium.launch({channel:'chrome'});
 for(const skin of ['cat','slim']){
 const p=await b.newPage({viewport:{width:1280,height:960}});
+await p.addScriptTag({path:'web/gallop.js'});
 await p.addScriptTag({path:'web/'+skin+'.js'});
 await p.evaluate(()=>{
  const c=document.createElement('canvas');document.body.style='margin:0;background:#ededec';document.body.append(c);

@@ -47,6 +47,7 @@ node build.cjs
 node qa.cjs
 node idlecheck.cjs
 node pawcheck.cjs
+node front-tail-check.cjs
 node puppy-check.cjs
 node chasecheck.cjs
 node shakecheck.cjs
