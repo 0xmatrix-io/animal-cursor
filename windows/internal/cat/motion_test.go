@@ -141,10 +141,10 @@ func TestAllFrames(t *testing.T) {
 			}
 		}
 	}
-	if count != 27840 || count != len(cache.entries) {
-		t.Fatalf("expected 27840 unique tiles, got %d from %d entries", count, len(cache.entries))
+	if count != 37120 || count != len(cache.entries) {
+		t.Fatalf("expected 37120 unique tiles, got %d from %d entries", count, len(cache.entries))
 	}
-	for _, shape := range []string{"round", "slim", "puppy"} {
+	for _, shape := range []string{"round", "slim", "puppy", "golden"} {
 		for _, side := range []int{58, 82, 114, 164, 228} {
 			px := make([]byte, side*side*4)
 			if e = cache.Draw(Variant("orange", shape), Pose{"idle", 2, 0}, px, side); e != nil {
@@ -196,7 +196,7 @@ func TestAtlasManifest(t *testing.T) {
 	for _, seq := range Clips {
 		total += seq.Frames * 8 * len(Variants)
 	}
-	if len(Clips)*len(Variants) != 162 || total != 27840 || Clips["roll"].Frames != 16 ||
+	if len(Clips) != 27 || len(Clips)*len(Variants) != 216 || total != 37120 || Clips["roll"].Frames != 16 ||
 		Clips["brake"] != (Clip{32, .72}) || Clips["brakeRight"] != (Clip{32, .72}) ||
 		Clips["driftLeft"] != (Clip{16, .40}) || Clips["driftRight"] != (Clip{16, .40}) {
 		t.Fatal("wrong atlas inventory", total)

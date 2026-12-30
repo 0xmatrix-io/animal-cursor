@@ -74,7 +74,7 @@ func (a *app) tray(verb uintptr) bool {
 	if a.prefs.Coat == "orange" {
 		tag = partner.Orange
 	}
-	if partner.Shape == "puppy" {
+	if partner.IsDog() {
 		tag = partner.Name + " · " + tag
 	}
 	if a.hidden() {
@@ -268,9 +268,9 @@ func (a *app) command(choice uintptr) {
 		}
 	case 41:
 		a.startUpdate(true, nil)
-	case 20, 21, 22:
+	case 20, 21, 22, 23:
 		a.prefs.Shape = cat.Companions[choice-20].Shape
-		if (old.Shape == "puppy") != (a.prefs.Shape == "puppy") {
+		if cat.Partner(old.Shape).IsDog() != cat.Partner(a.prefs.Shape).IsDog() {
 			a.volume.stop()
 			a.volume.lastPlay = -10
 		}

@@ -908,9 +908,9 @@ func fixedClickTargetReleasesToWalkingOrDragging(mask: Int) {
     #expect(CatAppearance().shape == .round)
     #expect(Clip.brake.frameCount == 32 && Clip.brake.duration == 0.72)
     let keys = CatAppearance.allCases.flatMap { look in Clip.allCases.map { look.sheet(for: $0) } }
-    #expect(Set(keys).count == 162)
+    #expect(Set(keys).count == 216)
     let columns = Clip.allCases.reduce(0) { $0 + $1.frameCount }
-    #expect(columns * 8 * CatAppearance.allCases.count == 27_840)
+    #expect(columns * 8 * CatAppearance.allCases.count == 37_120)
     #expect(Clip.brakeRight.duration == 0.72 && Clip.brakeRight.frameCount == 32)
     #expect(keys.contains("orange-brakeRight"))
     #expect(keys.contains("slim-orange-driftLeft") && keys.contains("black-driftRight"))
@@ -924,14 +924,16 @@ func fixedClickTargetReleasesToWalkingOrDragging(mask: Int) {
     #expect(CatAppearance(coat: .orange, shape: .slim).sheet(for: .purr) == "slim-orange-purr")
     for coat in Coat.allCases {
         let puppy = CatAppearance(coat: coat, shape: .puppy)
+        let golden = CatAppearance(coat: coat, shape: .golden)
         for clip in Clip.allCases {
             #expect(puppy.sheet(for: clip) == "puppy-\(coat.rawValue)-\(clip.rawValue)")
+            #expect(golden.sheet(for: clip) == "golden-\(coat.rawValue)-\(clip.rawValue)")
         }
     }
 }
 
 @MainActor @Test func partnerSwitchPreservesCoatAndChangesVoice() {
-    #expect(CatShape.allCases.map(\.title) == ["圆润幼猫", "轻巧小猫", "垂耳小狗"])
+    #expect(CatShape.allCases.map(\.title) == ["圆润幼猫", "轻巧小猫", "垂耳小狗", "金毛"])
     #expect(AnimalSounds.names == ["meow", "meow2", "bark", "bark2"])
     for oldShape in ["round", "slim"] {
         for oldColor in ["black", "orange"] {
@@ -944,6 +946,10 @@ func fixedClickTargetReleasesToWalkingOrDragging(mask: Int) {
             #expect(look.shape.voice.previewTitle == "汪一声" && look.shape.voice.soundTitle == "狗叫音效")
             #expect(look.shape.voice.resource(higher: true) == "bark2")
             #expect(look.shape.voice.resource(higher: false) == "bark")
+            look.shape = .golden
+            #expect(look.coat.rawValue == oldColor && look.shape.rawValue == "golden")
+            #expect(look.coat.title(for: look.shape) == (oldColor == "black" ? "蜜金" : "浅金"))
+            #expect(look.shape.voice == CatShape.puppy.voice)
             look.shape = old.shape
             #expect(look == old && look.shape.rawValue == oldShape)
             #expect(look.coat.title(for: look.shape) == (oldColor == "black" ? "黑猫" : "橘猫"))

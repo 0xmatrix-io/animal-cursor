@@ -4,8 +4,11 @@ import CoreGraphics
 enum Coat: String, CaseIterable {
     case black, orange
     func title(for shape: CatShape) -> String {
-        if shape == .puppy { return self == .orange ? "奶油" : "黑棕" }
-        return self == .orange ? "橘猫" : "黑猫"
+        switch shape {
+        case .round, .slim: self == .orange ? "橘猫" : "黑猫"
+        case .puppy: self == .orange ? "奶油" : "黑棕"
+        case .golden: self == .orange ? "浅金" : "蜜金"
+        }
     }
 }
 
@@ -17,15 +20,21 @@ enum AnimalVoice: String, CaseIterable {
 }
 
 enum CatShape: String, CaseIterable {
-    case round, slim, puppy
+    case round, slim, puppy, golden
     var title: String {
         switch self {
         case .round: "圆润幼猫"
         case .slim: "轻巧小猫"
         case .puppy: "垂耳小狗"
+        case .golden: "金毛"
         }
     }
-    var voice: AnimalVoice { self == .puppy ? .dog : .cat }
+    var voice: AnimalVoice {
+        switch self {
+        case .round, .slim: .cat
+        case .puppy, .golden: .dog
+        }
+    }
 }
 
 struct CatAppearance: Equatable, CaseIterable {

@@ -1,12 +1,35 @@
 const {chromium}=require('playwright-core'),fs=require('node:fs');
+// Chromium encodes PNGs for speed. Repack only the compressed stream so
+// the old updater can accept both new coats. No quantization or resampling.
+const {crc32,deflateSync,inflateSync}=require('node:zlib');
+function packSheet(png){
+ const chunks=[],before=[png.subarray(0,8)],after=[];
+ for(let i=8;i<png.length;){
+   const len=png.readUInt32BE(i),end=i+len+12;
+   if(png.toString('ascii',i+4,i+8)==='IDAT')chunks.push(png.subarray(i+8,end-4));
+   else (chunks.length?after:before).push(png.subarray(i,end));
+   i=end;
+ }
+ const scanlines=inflateSync(Buffer.concat(chunks));
+ const packed=deflateSync(scanlines,{level:7});
+ if(!inflateSync(packed).equals(scanlines))throw Error('PNG roundtrip mismatch');
+ const block=Buffer.alloc(packed.length+12);
+ block.writeUInt32BE(packed.length);block.write('IDAT',4);packed.copy(block,8);
+ block.writeUInt32BE(crc32(block.subarray(4,-4)),block.length-4);
+ return Buffer.concat([...before,block,...after]);
+}
 (async()=>{
 const b=await chromium.launch({channel:'chrome'}),p=await b.newPage();
-for (const fit of (process.argv.includes('--slim') ? ['slim'] : process.argv.includes('--puppy') ? ['puppy'] : ['round','slim','puppy'])) {
+const fits=['round','slim','puppy','golden'];
+const selected=fits.filter(fit=>process.argv.includes('--'+fit));
+for (const fit of selected.length?selected:fits) {
+const dog=fit==='puppy'||fit==='golden';
 await p.goto('about:blank');
 await p.addScriptTag({path:'web/gallop.js'});
 await p.addScriptTag({path:'web/idle.js'});
 await p.addScriptTag({path:fit==='slim'?'web/slim.js':'web/cat.js'});
-if(fit==='puppy')await p.addScriptTag({path:'web/puppy.js'});
+if(dog)await p.addScriptTag({path:'web/puppy-motion.js'});
+if(dog)await p.addScriptTag({path:'web/puppy.js'});
 const acts=await p.evaluate(()=>Object.keys(motions));
 for(const orange of [false,true])for(const action of acts){
  if(process.argv.includes('--idle')&&!['groom','scratch','watch','knead','yawn'].includes(action))continue;
@@ -17,7 +40,7 @@ for(const orange of [false,true])for(const action of acts){
  if(process.argv.includes('--wheel')&&!['scrollUp','scrollDown'].includes(action))continue;
  if(process.argv.includes('--clicks')&&!['left','right','both'].includes(action))continue;
  const {url,cuts}=await p.evaluate(({orange,action,fit})=>{
-  const paint=fit==='puppy'?renderPuppy:renderCat;
+  const paint=fit==='golden'?renderGolden:fit==='puppy'?renderPuppy:renderCat;
   const total=motions[action][1],s=160;
   const c=document.createElement('canvas'); c.width=total*s;c.height=8*s;
   const ctx=c.getContext('2d',{willReadFrequently:true});
@@ -39,7 +62,8 @@ for(const orange of [false,true])for(const action of acts){
  },{orange,action,fit});
  console.log(fit,orange,action,cuts.length,cuts.slice(0,3));
  if(cuts.length)throw Error('Animation clipped: '+action);
- fs.writeFileSync('native-assets/'+(fit==='round'?'':fit+'-')+(orange?'orange':'black')+'-'+action+'.png',Buffer.from(url,'base64'));
+ const png=Buffer.from(url,'base64');
+ fs.writeFileSync('native-assets/'+(fit==='round'?'':fit+'-')+(orange?'orange':'black')+'-'+action+'.png',dog?packSheet(png):png);
 }
 }
 await b.close()})().catch(e=>{console.error(e);process.exit(1)})

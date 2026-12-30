@@ -14,11 +14,12 @@ const choose=async fit=>{
  await expect('[shape,prefs.shape,$("#shapeMenu [data-fit][aria-pressed=true]").dataset.fit]',[fit,fit,fit]);
 };
 await expect('[actions.length,shape,$("h1").textContent]',[12,'round','Animal Cursor']);
-await expect('$$("[data-fit]").map(b=>b.textContent)',['圆润幼猫','轻巧小猫','垂耳小狗']);
-await expect('new Set($$("[data-fit] canvas").map(c=>c.toDataURL())).size',3);
+await expect('$$("[data-fit]").map(b=>b.textContent)',['圆润幼猫','轻巧小猫','垂耳小狗','金毛']);
+await expect('new Set($$("[data-fit] canvas").map(c=>c.toDataURL())).size',4);
 await choose('slim');await choose('puppy');
 await expect('[$("#styleButton span").textContent,$("#mute").title,loud.ariaLabel,$(".fs-name").textContent]',['垂耳小狗','关闭狗叫','狗叫音量','bark.txt']);
 await expect('[$("[data-act=meow] span").textContent,$("[data-act=coat] span").textContent]',['汪一声','换奶油色']);
+await expect('[$("[data-act=stretch] span").textContent,$("[data-act=purr] span").textContent,$("[data-act=wheel]").title]',['邀玩','追尾巴','上滚坐立，下滚嗅地']);
 assert.ok(await p.evaluate(expected=>[...meows,...barks].every((s,i)=>s.src===expected[i]),
  ['meow','meow2','bark','bark2'].map(n=>'data:audio/wav;base64,'+fs.readFileSync('sound/'+n+'.wav').toString('base64'))),'embedded pet audio');
 await p.keyboard.press('Minus');
@@ -29,8 +30,16 @@ await p.keyboard.press('Equal');await p.waitForFunction(()=>activeSound===meows[
 await choose('puppy');await expect('[meows.every(a=>a.paused),activeSound]',[true,null]);
 await click('[data-act=meow]');await p.waitForFunction(()=>activeSound===barks[1]&&activeSound.currentTime>0);
 await expect('$("#plus").textContent.includes("狗叫")',true);
+await choose('round');await choose('golden');
+await expect('[$("#styleButton span").textContent,$("#mute").title,loud.ariaLabel,$(".fs-name").textContent]',['金毛','关闭狗叫','狗叫音量','bark.txt']);
+await expect('[prefs.coat,$("[data-act=coat] span").textContent,$("[data-act=coat]").title]',['black','换浅金','当前毛色为蜜金']);
+await click('[data-act=coat]');
+await expect('[prefs.coat,$("[data-act=coat] span").textContent,$("[data-act=coat]").title]',['orange','换蜜金','当前毛色为浅金']);
+await click('[data-act=coat]');
+await p.keyboard.press('Minus');await p.waitForFunction(()=>activeSound===barks[0]&&activeSound.currentTime>0);
 await choose('round');
-console.log('OK · three shapes, matching audio and species changes');
+await expect('[barks.every(a=>a.paused),activeSound,prefs.coat]',[true,null,'black']);
+console.log('OK · four shapes, matching audio and species changes');
 await p.mouse.move(500,270);await p.mouse.move(623,270,{steps:6});
 for(const [button,m] of [['left','left'],['right','right'],['middle','both']]){
   await p.mouse.click(623,270,{button});await sleep(55);await expect('anim?.m',m);
@@ -81,30 +90,54 @@ await click('[data-page=sheet]');await click('.strip[data-m=roll]');await choose
 await expect('[orange,detail]',[true,'roll']);
 console.log('OK · 27 full sheets, frame preview, 8 directions, bones, playback');
 await click('#back');await click('.strip[data-m=groom]');await choose('puppy');
-await expect('[orange,prefs.coat,detail,$("#detail h2").textContent,$$(".fs-name")[0].textContent]',[true,'orange','groom','舔爪','meow.txt']);
+await expect('[orange,prefs.coat,detail,$("#detail h2").textContent,$$(".fs-name")[0].textContent]',[true,'orange','groom','甩甩水','meow.txt']);
 await click('#back');
-const missing=await p.evaluate(()=>keys.filter(m=>{
- const cells=$$('#all [data-m="'+m+'"] canvas');
- return cells.length!==4||cells.some(c=>{
-  const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
-  return !pixels.some((v,i)=>i%4===3&&v>128);
- });
-}));
-assert.deepEqual(missing,[],'missing puppy sheet previews');
-for(const [m,word] of Object.entries({meow:'汪一声',purr:'撒欢',groom:'舔爪',knead:'刨地'})){
- assert.equal(await p.locator('.strip[data-m="'+m+'"] b').textContent(),word);
- assert.equal(await p.locator('#clips [data-m="'+m+'"]').textContent(),word);
+const dogActions={
+ groom:'甩甩水',scratch:'挠耳朵',watch:'玩网球',knead:'挖土',yawn:'打哈欠',
+ stretch:'邀玩',purr:'追尾巴',meow:'汪一声',scrollUp:'坐立',scrollDown:'嗅地'
+};
+for(const fit of ['puppy','golden']){
+ if(fit==='golden')await choose(fit);
+ const missing=await p.evaluate(()=>keys.filter(m=>{
+  const cells=$$('#all [data-m="'+m+'"] canvas');
+  return cells.length!==4||cells.some(c=>{
+   const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+   return !pixels.some((v,i)=>i%4===3&&v>128);
+  });
+ }));
+ assert.deepEqual(missing,[],'missing '+fit+' sheet previews');
+ for(const [m,word] of Object.entries(dogActions)){
+  assert.equal(await p.locator('.strip[data-m="'+m+'"] b').textContent(),word);
+  assert.equal(await p.locator('#clips [data-m="'+m+'"]').textContent(),word);
+ }
 }
 await click('.strip[data-m=knead]');await click('#poses button:nth-child(9)');
+await expect('[shape,clip,tick,playing,bones,$("#big").ariaLabel]',['golden','knead',8,false,true,'金毛动作预览']);
+const goldenFrame=await p.evaluateHandle(()=>$('#big').toDataURL());
+await choose('puppy');
+await p.waitForFunction(frame=>$('#big').toDataURL()!==frame,goldenFrame);
+await goldenFrame.dispose();
 await expect('[shape,clip,tick,playing,bones,$("#big").ariaLabel]',['puppy','knead',8,false,true,'小狗动作预览']);
+const dogFrame=await p.evaluateHandle(()=>$('#big').toDataURL());
+await choose('slim');
+await p.waitForFunction(frame=>$('#big').toDataURL()!==frame,dogFrame);
+await dogFrame.dispose();
+await expect('[clip,tick,playing,bones,$("#clips [data-m=knead]").textContent]',['knead',8,false,true,'踩奶']);
+await expect('$$("#clips button").every(btn=>btn.textContent===motions[btn.dataset.m][0])',true);
+await expect('[$("[data-act=stretch] span").textContent,$("[data-act=purr] span").textContent,$("[data-act=wheel]").title]',['拖毛线球','轻轻摇','']);
+const catFrame=await p.evaluateHandle(()=>$('#big').toDataURL());
+await choose('puppy');
+await p.waitForFunction(frame=>$('#big').toDataURL()!==frame,catFrame);
+await catFrame.dispose();
+await expect('[clip,tick,playing,bones,$("#clips [data-m=knead]").textContent]',['knead',8,false,true,'挖土']);
 await click('#clips [data-m=meow]');await p.waitForFunction(()=>activeSound===barks[1]&&activeSound.currentTime>0);
 await click('[data-page=play]');await expect('$("[data-act=coat] span").textContent','换黑棕色');
 await click('[data-act=coat]');await expect('[shape,orange,prefs.coat]',['puppy',false,'black']);
 await choose('slim');await expect('[$("#clips [data-m=meow]").textContent,$("#mute").title]',['喵一声','关闭猫叫']);
-console.log('OK · puppy coat, clip labels, skeleton and preserved edits');
+console.log('OK · both dogs, coats, clip labels, skeleton and preserved edits');
 const mobile=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});attach(mobile);
 await mobile.goto(url);
-for(const fit of ['slim','puppy']){
+for(const fit of ['slim','puppy','golden']){
  await mobile.locator('#styleButton').tap();await mobile.locator('[data-fit="'+fit+'"]').tap();assert.equal(await mobile.evaluate(()=>shape),fit);
 }
 await mobile.locator('[data-act=coat]').tap();assert(await mobile.evaluate(()=>orange));
@@ -115,10 +148,15 @@ for(const [w,h] of [[320,568],[390,844],[621,1024],[768,1024],[1024,650],[1440,9
  await mobile.setViewportSize({width:w,height:h});
  assert.ok(await mobile.evaluate(()=>{
    chooseShape(true);
-   const r=$('#shapeMenu').getBoundingClientRect();
+   const menu=$('#shapeMenu'),r=menu.getBoundingClientRect();
+   const fits=$$('[data-fit]');
+   const contained=fits.length===4&&fits.every(btn=>{
+     const rect=btn.getBoundingClientRect();
+     return rect.left>=r.left&&rect.right<=r.right&&rect.bottom<=r.bottom&&btn.scrollWidth<=btn.clientWidth+1;
+   });
    const title=$('h1');
    chooseShape(false);
-   return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&title.offsetHeight<=parseFloat(getComputedStyle(title).lineHeight)+1;
+   return contained&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&title.offsetHeight<=parseFloat(getComputedStyle(title).lineHeight)+1;
  }), 'shape menu / title at '+w);
  for(const name of ['play','studio','sheet']){
    await mobile.evaluate(n=>showPage(n),name);
@@ -131,15 +169,17 @@ for(const [w,h] of [[320,568],[390,844],[621,1024],[768,1024],[1024,650],[1440,9
 }
 console.log('OK · touch and responsive views');
 const html=fs.readFileSync('Playground.html','utf8').replace('data-coat="black"','data-coat="orange"').replace('data-sound="on"','data-sound="off"').replace('data-distance="22"','data-distance="40"');
-for(const fit of ['slim','puppy']){
+for(const fit of ['slim','puppy','golden']){
  const inherited=await b.newPage();attach(inherited);
  await inherited.setContent(html.replace('data-shape="round"','data-shape="'+fit+'"'));
+ const dog=fit==='puppy'||fit==='golden';
  assert.deepEqual(await inherited.evaluate(()=>[orange,shape,sound,distance,$('#mute').title,$('.fs-name').textContent]),
-  [true,fit,false,40,fit==='puppy'?'开启狗叫':'开启猫叫',fit==='puppy'?'bark.txt':'meow.txt']);
+  [true,fit,false,40,dog?'开启狗叫':'开启猫叫',dog?'bark.txt':'meow.txt']);
+ if(fit==='golden')assert.equal(await inherited.locator('[data-act=coat] span').textContent(),'换蜜金');
  await inherited.locator('[data-act=meow]').click();
  assert.ok(await inherited.evaluate(()=>!activeSound));
  await inherited.locator('#mute').click();
- await inherited.waitForFunction(()=>activeSound===(shape==='puppy'?barks:meows)[1]&&activeSound.currentTime>0);
+ await inherited.waitForFunction(dog=>activeSound===(dog?barks:meows)[1]&&activeSound.currentTime>0,dog);
  await inherited.close();
 }
 console.log('OK · inherited desktop appearance + sound');

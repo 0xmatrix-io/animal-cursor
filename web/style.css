@@ -165,6 +165,7 @@ section{flex:1;min-height:0;position:relative;display:flex;flex-direction:column
 #shapeMenu button{display:flex;align-items:center;justify-content:flex-start;border-radius:13px;width:100%;font-size:14px;padding:0 15px 0 2px;gap:7px}
 #shapeMenu button:hover{background:var(--paper)}
 #shapeMenu canvas{width:62px;height:62px}
+@media(max-height:435px){#shapeMenu canvas{width:clamp(36px,calc(25dvh - 44px),62px);height:auto}}
 #shapeMenu button::after{display:block;content:'';width:7px;height:13px;margin:-4px 3px 0 12px;border-right:2px solid transparent;border-bottom:2px solid transparent;transform:rotate(45deg)}
 #shapeMenu button[aria-pressed=true]::after{border-color:#dd9700}
 @media(max-width:760px){header{gap:6px}#styleButton{padding:6px 10px;font-size:12px}nav button{padding-left:11px;padding-right:11px}}

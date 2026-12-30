@@ -11,12 +11,17 @@ const setActive=(list,active)=>list.forEach(b=>b.setAttribute('aria-pressed',Str
 const keys=Object.keys(motions);
 const arena=$('#arena'),cat=$('#cat'),dot=$('#dot'),yarn=$('#yarn'),vol=$('#volume'),loud=$('#loud');
 const prefs=document.documentElement.dataset;
-const renderers={round:renderCat,slim:renderSlim,puppy:renderPuppy};
+const renderers={round:renderCat,slim:renderSlim,puppy:renderPuppy,golden:renderGolden};
 let shape=Object.hasOwn(renderers,prefs.shape)?prefs.shape:'round';
 let orange=prefs.coat==='orange', page='play', sound=prefs.sound!=='off', volume=.55, preview=null, anim=null, hintTimer,volTimer;
-const puppyLabels={meow:'汪一声',purr:'撒欢',groom:'舔爪',knead:'刨地'};
-const motionLabel=m=>shape==='puppy'&&puppyLabels[m]||motions[m][0];
-const voiceLabel=()=>shape==='puppy'?'狗叫':'猫叫';
+const isDog=(fit=shape)=>fit==='puppy'||fit==='golden';
+const dogLabels={
+  groom:'甩甩水',scratch:'挠耳朵',watch:'玩网球',knead:'挖土',yawn:'打哈欠',
+  stretch:'邀玩',purr:'追尾巴',meow:'汪一声',scrollUp:'坐立',scrollDown:'嗅地'
+};
+const dogTips={stretch:'拖动毛线球，和我一起玩',purr:'轻轻摇动鼠标，我会追着尾巴转圈',wheel:'上滚坐立，下滚嗅地'};
+const motionLabel=m=>isDog()&&dogLabels[m]||motions[m][0];
+const voiceLabel=()=>isDog()?'狗叫':'猫叫';
 let tracking=false,point={x:0,y:0},lastMove=-30,lastTime=now(),lastAction=now(),drag=null,focusMode=true;
 let strokeOrigin=null,strokeEnd=null,strokeAxis=null,reversals=[],shakeAt=-10,catPosition=null;
 let lastKey='',lastSkin='',highlight='',clip='walk',facing=3,rate=1,tick=0,playing=true,bones=false,detail=null;
@@ -29,7 +34,7 @@ let activeSound;
 function say(high=false,force=false){
   if(!sound||volume===0||(!force&&now()-repeatSound<.75)||(activeSound&&!activeSound.paused&&!activeSound.ended))return;
   repeatSound=now();
-  activeSound=(shape==='puppy'?barks:meows)[Number(high)];
+  activeSound=(isDog()?barks:meows)[Number(high)];
   activeSound.volume=volume;activeSound.currentTime=0;
   activeSound.play().catch(()=>{});
 }
@@ -73,7 +78,7 @@ const actions=presets.map(([id,label,m,d,t])=>{
   const btn=el('button',$('#actions'));btn.dataset.act=id;
   const c=canvas(btn);const caption=el('span',btn,label);
   btn.onclick=()=>demo(id);
-  return {btn,c,id,m,d,t,caption};
+  return {btn,c,id,label,m,d,t,caption};
 });
 function picture(c,m,d,t,skin=orange,rig=false,quantize=false,fit=shape){
   const n=motions[m][1];
@@ -166,12 +171,12 @@ function chooseShape(open){
 $('#styleButton').onclick=()=>chooseShape($('#shapeMenu').hidden);
 for(const btn of $$('[data-fit]')){
   btn.onclick=()=>{
-    if((shape==='puppy')!==(btn.dataset.fit==='puppy')){
+    if(isDog()!==isDog(btn.dataset.fit)){
       activeSound?.pause();activeSound=null;repeatSound=-5;
       clearTimeout(hintTimer);$('#plus').textContent='';$('#plus').classList.remove('show');
     }
     shape=btn.dataset.fit;chooseShape(false);repaint();
-    updateExample(shape==='puppy');
+    updateExample(isDog());
     if(page==='play'){focusMode=true;preview=anim=null;lastAction=now();catPosition=null}
     $('#styleButton').focus({preventScroll:true});
   }
@@ -179,25 +184,29 @@ for(const btn of $$('[data-fit]')){
 listen('pointerdown',e=>{if(!e.target.closest('#shapes'))chooseShape(false)});
 $('#shapes').onfocusout=e=>{if(!$('#shapes').contains(e.relatedTarget))chooseShape(false)};
 function repaint(){
-  const puppy=shape==='puppy';
+  const dog=isDog(),golden=shape==='golden';
+  const coats=golden?['蜜金','浅金']:dog?['黑棕色','奶油色']:['黑猫','橘猫'];
   prefs.shape=shape;prefs.coat=orange?'orange':'black';
   displaySound();
   const selected=$('[data-fit="'+shape+'"]');
   $('#styleButton span').textContent=selected.textContent;
   setActive($$('[data-fit]'),selected);
   for(const btn of $$('[data-fit]'))picture(btn.querySelector('canvas'),'idle',3,.51,orange,false,false,btn.dataset.fit);
-  $('#big').ariaLabel=puppy?'小狗动作预览':'猫咪动作预览';
+  $('#big').ariaLabel=(golden?'金毛':dog?'小狗':'猫咪')+'动作预览';
   for(const btn of $$('#clips button'))btn.textContent=motionLabel(btn.dataset.m);
   const openDetail=detail;
-  for(const {c,id,m,d,t,caption} of actions){
-    if(id==='coat')caption.textContent=puppy?(orange?'换黑棕色':'换奶油色'):(orange?'换黑猫':'换橘猫');
-    if(id==='meow')caption.textContent=puppy?'汪一声':'调音量';
+  for(const {btn,c,id,label,m,d,t,caption} of actions){
+    if(id==='coat')caption.textContent='换'+coats[Number(!orange)];
+    if(dogLabels[id])caption.textContent=dog?dogLabels[id]:label;
+    if(dog&&dogTips[id])btn.title=dogTips[id];
+    else if(id==='coat'&&golden)btn.title='当前毛色为'+coats[Number(orange)];
+    else btn.removeAttribute('title');
     picture(c,m,d,t,id==='coat'?!orange:orange);
   }
   lastKey='';lastSkin='';$('#all').replaceChildren();detail=null;
   if(page==='sheet'){initSheet();if(openDetail)showFrames(openDetail)}
-  $('#brand svg path').setAttribute('fill',orange?'#e98c26':'#101012');
-  $('#brand svg g').setAttribute('fill',orange?'#fff8de':'#ffca42');
+  $('#brand svg path').setAttribute('fill',golden?(orange?'#dfb676':'#bd711b'):(orange?'#e98c26':'#101012'));
+  $('#brand svg g').setAttribute('fill',orange||golden?'#fff8de':'#ffca42');
 }
 function mark(id){
   if(highlight===id)return;highlight=id;
@@ -212,7 +221,8 @@ function demo(id){
   const durations={move:3.15,left:1.4,right:1.4,both:1.4,stretch:2.1,load:2.7,wheel:1.2,meow:1.4,purr:1.65,fall:1.95,sleep:6};
   preview={id,start:time,duration:durations[id]};
   if(id==='meow'){changeVolume(volume>=.96?.2:Math.min(volume+.1,1));flash(sound?'按 ＋ / － 调整'+voiceLabel()+'音量':voiceLabel()+'已关闭，点右上角扬声器开启')}
-  if(id==='stretch')flash('拖动毛线球，带我跑一圈');
+  if(isDog()&&dogTips[id])flash(dogTips[id]);
+  else if(id==='stretch')flash('拖动毛线球，带我跑一圈');
 }
 function initSheet(){
   if($('#all').children.length)return;
@@ -310,7 +320,7 @@ function studioFrame(time){
   $('#timeline').value=i;$('#counter').textContent='第 '+(i+1)+' / '+n+' 帧';
 }
 selectClip('walk');setFacing(3);repaint();mark('move');
-const updateExample=window.setupFiles($('#files'),shape==='puppy');
+const updateExample=window.setupFiles($('#files'),isDog());
 let ballSpin=0;
 function moveBall(x,y){
   const r=arena.getBoundingClientRect(),bw=yarn.offsetWidth,radius=bw/2;

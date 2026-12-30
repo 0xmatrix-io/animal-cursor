@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	Version     = "1.8.0"
+	Version     = "1.9.0"
 	Releases    = "https://github.com/0xmatrix-io/animal-cursor/releases"
 	manifestURL = Releases + "/latest/download/animal-cursor-update.json"
 	filename    = "AnimalCursor-Windows-x64.exe"

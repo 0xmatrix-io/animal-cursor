@@ -44,13 +44,13 @@ func TestSignedRelease(t *testing.T) {
 		t.Fatal("wrong channel")
 	}
 	pub, sign := signed(t)
-	for _, v := range []string{"1.8.1", "1.10.0", "2.0.0"} {
+	for _, v := range []string{"1.9.1", "1.10.0", "2.0.0"} {
 		r, e := parse(sign(manifest(v)), pub)
 		if e != nil || r == nil || r.url() != "https://github.com/0xmatrix-io/animal-cursor/releases/download/v"+v+"/AnimalCursor-Windows-x64.exe" {
 			t.Fatal(v, r, e)
 		}
 	}
-	for _, v := range []string{"0.9.10", "1.6.99", "1.7.0", Version} {
+	for _, v := range []string{"0.9.10", "1.6.99", "1.7.0", "1.8.0", Version} {
 		r, e := parse(sign(manifest(v)), pub)
 		if r != nil || e != nil {
 			t.Fatal("downgrade or repeat", v)
@@ -59,6 +59,21 @@ func TestSignedRelease(t *testing.T) {
 	for _, v := range []string{"1", "v2.0.0", "2.0.0.1", "1.08.0", "1.7.-1", "2.0.0-rc", "2.0.0/../x", "2.0.1?cmd", "1.4294967296.0", "2.1.0 "} {
 		if r, e := parse(sign(manifest(v)), pub); r != nil || e == nil {
 			t.Fatal("bad version accepted", v)
+		}
+	}
+}
+
+func TestReleaseSizeLimit(t *testing.T) {
+	pub, sign := signed(t)
+	for _, size := range []int64{310 << 20, 512 << 20, (512 << 20) + 1} {
+		doc := strings.Replace(manifest("2.0.0"), fmt.Sprintf(`"size":%d`, len(newImage)), fmt.Sprintf(`"size":%d`, size), 1)
+		r, err := parse(sign(doc), pub)
+		if size > 512<<20 {
+			if err == nil || r != nil {
+				t.Fatal("accepted oversized update")
+			}
+		} else if err != nil || r == nil || r.size != size {
+			t.Fatal("rejected supported release size", size, err)
 		}
 	}
 }

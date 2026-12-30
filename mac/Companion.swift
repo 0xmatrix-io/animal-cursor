@@ -268,7 +268,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         let shapes = NSMenu()
         let shapeItem = NSMenuItem(title: "伙伴 · \(look.shape.title)", action: nil, keyEquivalent: "")
         shapeItem.submenu = shapes
-        shapeItem.image = NSImage(systemSymbolName: look.shape == .puppy ? "dog.fill" : "cat.fill", accessibilityDescription: nil)
+        shapeItem.image = NSImage(systemSymbolName: look.shape.voice == .dog ? "dog.fill" : "cat.fill", accessibilityDescription: nil)
         menu.addItem(shapeItem)
         for candidate in CatShape.allCases {
             let option = command(candidate.title, #selector(selectShape), in: shapes)

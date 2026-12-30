@@ -249,6 +249,8 @@ func (m *Motion) Sample(p Point, buttons int, scale, t float64) Pose {
 	if m.drag && (m.clip != "meow" || !m.once) {
 		m.once = false
 		m.transition("stretch", t)
+		// Frames 9–15 hold the cats' stretch or the dogs' play bow. The
+		// outer frames stand back up and must not repeat during a drag.
 		return Pose{"stretch", m.heading, 12 + int(math.Round(math.Sin((t-m.start)*6)*3))}
 	}
 	if !m.once {

@@ -8,7 +8,10 @@ import (
 
 // Rounded kittens retain the original filenames. Each variant identifies
 // the atlas and cache entry independently of the playback position.
-var Variants = [...]string{"black", "orange", "slim-black", "slim-orange", "puppy-black", "puppy-orange"}
+var Variants = [...]string{
+	"black", "orange", "slim-black", "slim-orange",
+	"puppy-black", "puppy-orange", "golden-black", "golden-orange",
+}
 
 // The saved coat keys stay the same when the user switches companions.
 type Companion struct {
@@ -20,7 +23,10 @@ var Companions = [...]Companion{
 	{"round", "圆润幼猫", "黑猫", "橘猫", "喵一声", "猫叫音效", "meow"},
 	{"slim", "轻巧小猫", "黑猫", "橘猫", "喵一声", "猫叫音效", "meow"},
 	{"puppy", "垂耳小狗", "黑棕", "奶油", "汪一声", "狗叫音效", "bark"},
+	{"golden", "金毛", "蜜金", "浅金", "汪一声", "狗叫音效", "bark"},
 }
+
+func (c Companion) IsDog() bool { return c.Shape == "puppy" || c.Shape == "golden" }
 
 func Partner(shape string) Companion {
 	for _, companion := range Companions {
@@ -63,7 +69,7 @@ func DecodeSettings(data []byte) Settings {
 }
 
 func Variant(coat, shape string) string {
-	if shape == "slim" || shape == "puppy" {
+	if shape = Partner(shape).Shape; shape != "round" {
 		return shape + "-" + coat
 	}
 	return coat
@@ -75,7 +81,7 @@ func Playground(src []byte, coat, shape string, sound bool, distance int) []byte
 	if coat == "orange" {
 		src = bytes.Replace(src, []byte(`data-coat="black"`), []byte(`data-coat="orange"`), 1)
 	}
-	if shape == "slim" || shape == "puppy" {
+	if shape = Partner(shape).Shape; shape != "round" {
 		src = bytes.Replace(src, []byte(`data-shape="round"`), []byte(`data-shape="`+shape+`"`), 1)
 	}
 	if !sound {
