@@ -12,6 +12,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     private var motion = CatMotion()
     private let defaults = UserDefaults.standard
     private var look = CatAppearance()
+    private var companionCat = CompanionCat.off
     private var size = CatSize.regular
     private var distance = FollowDistance.medium
     private var soundEnabled = true
@@ -25,6 +26,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         look.coat = Coat(rawValue: defaults.string(forKey: "coat") ?? "") ?? .black
         look.shape = CatShape(rawValue: defaults.string(forKey: "shape") ?? "") ?? .round
+        companionCat = CompanionCat(preference: defaults.string(forKey: "companionCat"))
         size = CatSize(rawValue: defaults.integer(forKey: "size")) ?? .regular
         distance = FollowDistance(rawValue: defaults.integer(forKey: "distance")) ?? .medium
         soundEnabled = defaults.object(forKey: "sound") as? Bool ?? true
@@ -93,7 +95,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         monitor = nil
         speaker.stop()
         audio.stop()
-        panel.orderOut(nil)
+        panel.hideBoth()
     }
 
     private func refreshVisibility() {
@@ -128,9 +130,12 @@ final class Companion: NSObject, NSApplicationDelegate {
         guard !hidden else { return }
         let point = NSEvent.mouseLocation
         let time = now
-        let pose = motion.sample(point, buttons: NSEvent.pressedMouseButtons & 7, time: time)
-        panel.show(pose, at: point, size: size, look: look, distance: distance, time: time)
-        let fps = (motion.needsFastUpdates || panel.needsFastUpdates) ? 60.0 : (pose.clip == .sleep ? 8.0 : 20.0)
+        let buttons = NSEvent.pressedMouseButtons & 7
+        let pose = motion.sample(point, buttons: buttons, time: time, pauseRest: panel.isGreeting)
+        panel.show(pose, at: point, buttons: buttons, size: size, look: look, companion: companionCat,
+                   distance: distance, time: time)
+        let sleeping = pose.clip == .sleep && panel.companionSleeping
+        let fps = (motion.needsFastUpdates || panel.needsFastUpdates) ? 60.0 : (sleeping ? 8.0 : 20.0)
         let interval = 1.0 / fps
         if let timer, abs(timer.timeInterval - interval) < 0.0001 { return }
         timer?.invalidate()
@@ -179,6 +184,14 @@ final class Companion: NSObject, NSApplicationDelegate {
         tick()
     }
 
+    @objc private func selectCompanion(_ item: NSMenuItem) {
+        guard let value = item.representedObject as? String, let cat = CompanionCat(rawValue: value) else { return }
+        companionCat = cat
+        defaults.set(cat.rawValue, forKey: "companionCat")
+        updateMenu()
+        tick()
+    }
+
     @objc private func selectSize(_ item: NSMenuItem) {
         guard let choice = CatSize(rawValue: item.tag) else { return }
         size = choice
@@ -205,7 +218,7 @@ final class Companion: NSObject, NSApplicationDelegate {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true)
             let copy = folder.appendingPathComponent("Playground.html")
             let source = try String(contentsOf: original, encoding: .utf8)
-            let html = look.playgroundHTML(source, soundEnabled: soundEnabled)
+            let html = look.playgroundHTML(source, soundEnabled: soundEnabled, companionCat: companionCat)
                 .replacingOccurrences(of: #"data-distance="22""#, with: #"data-distance="\#(distance.rawValue)""#)
             try html.write(to: copy, atomically: true, encoding: .utf8)
             return copy
@@ -279,6 +292,19 @@ final class Companion: NSObject, NSApplicationDelegate {
             let option = command(candidate.title(for: look.shape), #selector(selectCoat))
             option.representedObject = candidate.rawValue
             option.state = look.coat == candidate ? .on : .off
+        }
+        if look.shape.voice == .cat {
+            let companions = NSMenu()
+            companions.autoenablesItems = false
+            let pair = NSMenuItem(title: "双猫同行", action: nil, keyEquivalent: "")
+            pair.submenu = companions
+            pair.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: nil)
+            menu.addItem(pair)
+            for candidate in CompanionCat.allCases {
+                let option = command(candidate.title, #selector(selectCompanion), in: companions)
+                option.representedObject = candidate.rawValue
+                option.state = companionCat == candidate ? .on : .off
+            }
         }
         let dimensions = NSMenu()
         let dimensionsItem = NSMenuItem(title: "大小 · \(size.title)", action: nil, keyEquivalent: "")

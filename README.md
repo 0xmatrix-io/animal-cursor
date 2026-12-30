@@ -4,6 +4,12 @@
 
 [下载 Windows x64](https://github.com/0xmatrix-io/animal-cursor/releases/latest/download/AnimalCursor-Windows-x64.exe) · [下载 macOS 14+ Apple 芯片版](https://github.com/0xmatrix-io/animal-cursor/releases/latest/download/AnimalCursor-macOS-arm64.dmg) · [所有版本](https://github.com/0xmatrix-io/animal-cursor/releases)
 
+![两只黑猫碰鼻、击掌、追逐换位、翻滚和对话](docs/two-cats.gif)
+
+**双猫同行**　选择「圆润幼猫」或「轻巧小猫」，在「双猫同行」中选第二只猫的毛色。想养两只黑猫，就把第一只设成黑猫，再选「第二只黑猫」。也可以一黑一橘，或者两只橘猫。
+
+两只猫会错开脚步追光标。停下鼠标约 2 秒，它们会凑近碰鼻。接下来会随机击掌、追逐换位、轮流翻滚，或一唱一和地打招呼。清醒时，两次互动之间会歇上约 4 到 7 秒。移动鼠标就会继续追，点击时由第一只猫去拍。选「关闭」可恢复单猫。切换到狗狗时，第二只猫会暂时离开。
+
 ![金毛叼球和甩水](docs/golden.gif)
 
 **金毛**　在菜单中选择「伙伴 → 金毛」，可选蜜金和浅金。跑起来长尾巴会跟着摆，停下来偶尔能看到它叼网球。
@@ -30,7 +36,7 @@
 
 ![轻巧黑猫和圆润橘猫正面竖尾、摆尾和抬爪](docs/front-sweep.gif)
 
-让小猫从上方朝光标走来。正面站立或走路时，小猫会兴奋地把尾巴竖过耳尖，尾尖微微回弯。换边时，尾巴从脑后扫过，跑起来会稍微收低。左右摆动一轮约 2.6 秒，脚步快慢不会改变摆尾速度。
+让小猫从上方朝光标走来。正面站立或走路时，小猫会把尾巴竖到额头附近，尾尖微微回弯。换边时，尾巴从脑后扫过，跑起来会稍微收低。左右摆动一轮约 2.6 秒，脚步快慢不会改变摆尾速度。
 
 ![追逐与急刹甩尾](docs/stop.gif)
 
@@ -49,6 +55,7 @@
 npm ci
 node build.cjs
 node qa.cjs
+node companioncheck.cjs
 node idlecheck.cjs
 node pawcheck.cjs
 node front-tail-check.cjs

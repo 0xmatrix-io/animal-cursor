@@ -26,7 +26,7 @@ func TestAppearance(t *testing.T) {
 				level = "on"
 			}
 			want := fmt.Sprintf(`<html lang="zh-CN" data-coat="%s" data-shape="%s" data-sound="%s">`, c.coat, c.shape, level)
-			got := string(Playground(src, c.coat, c.shape, sound, 0))
+			got := string(Playground(src, Settings{Coat: c.coat, Shape: c.shape, Sound: sound}))
 			if got != want || string(src) != defaults {
 				t.Fatalf("wrong HTML settings %s", got)
 			}
@@ -140,7 +140,7 @@ func TestPlaygroundDistance(t *testing.T) {
 	const doc = `<html data-coat="black" data-shape="round" data-sound="on" data-distance="22">`
 	for i, expected := range []int{7, 22, 40} {
 		for _, partner := range Companions {
-			got := Playground([]byte(doc), "orange", partner.Shape, false, i)
+			got := Playground([]byte(doc), Settings{Coat: "orange", Shape: partner.Shape, Distance: i})
 			want := fmt.Sprintf(`<html data-coat="orange" data-shape="%s" data-sound="off" data-distance="%d">`, partner.Shape, expected)
 			if string(got) != want {
 				t.Fatalf("wrong settings: %s", got)
@@ -151,7 +151,7 @@ func TestPlaygroundDistance(t *testing.T) {
 
 func TestCompanionPreferences(t *testing.T) {
 	legacy := DecodeSettings([]byte(`{"Coat":"orange","Size":0,"Distance":2,"Sound":false,"DisableAutoUpdate":true}`))
-	if legacy != (Settings{Coat: "orange", Shape: "round", Size: 0, Distance: 2, Sound: false, DisableAutoUpdate: true}) {
+	if legacy != (Settings{Coat: "orange", Shape: "round", CompanionCat: "off", Size: 0, Distance: 2, Sound: false, DisableAutoUpdate: true}) {
 		t.Fatal("unexpected legacy preferences", legacy)
 	}
 	for _, shape := range []string{"slim", "puppy", "golden", "round", "golden", "puppy", "slim"} {
@@ -166,6 +166,30 @@ func TestCompanionPreferences(t *testing.T) {
 	}
 	if got := DecodeSettings([]byte(`{"Coat":"bad","Shape":"unknown","Distance":-1,"Size":9}`)); got != DecodeSettings(nil) {
 		t.Fatal("unknown settings did not fall back", got)
+	}
+}
+
+func TestPairPreferences(t *testing.T) {
+	for _, color := range []string{"off", "black", "orange"} {
+		s := DecodeSettings([]byte(`{"Coat":"black","companionCat":"` + color + `"}`))
+		for _, shape := range []string{"round", "puppy", "golden", "slim", "round"} {
+			s.Shape = shape
+			data, err := json.Marshal(s)
+			if err != nil || !bytes.Contains(data, []byte(`"companionCat":"`+color+`"`)) {
+				t.Fatal("bad saved companion", string(data), err)
+			}
+			s = DecodeSettings(data)
+			if s.Coat != "black" || s.CompanionCat != color || s.Paired() != (color != "off" && (shape == "round" || shape == "slim")) {
+				t.Fatal("lost pair preference", s)
+			}
+			doc := []byte(`<html data-companion-cat="off">`)
+			if got := string(Playground(doc, s)); got != `<html data-companion-cat="`+color+`" data-native="true">` {
+				t.Fatal("wrong playground choice", got)
+			}
+		}
+	}
+	if got := DecodeSettings([]byte(`{"companionCat":"puppy"}`)); got != DecodeSettings(nil) || got.Paired() {
+		t.Fatal("invalid companion accepted", got)
 	}
 }
 

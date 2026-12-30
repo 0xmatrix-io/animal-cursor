@@ -141,8 +141,6 @@ func (s *surface) reset(n int32) error {
 
 type overlay struct {
 	hwnd     uintptr
-	display  desktop
-	place    cat.Placement
 	surface  surface
 	atlas    *cat.Frames
 	visible  bool
@@ -150,11 +148,7 @@ type overlay struct {
 	origin   cat.Point
 }
 
-func (w *overlay) create(instance uintptr) error {
-	frames, err := cat.OpenFrames(frameData)
-	if err != nil {
-		return err
-	}
+func (w *overlay) create(instance uintptr, frames *cat.Frames) error {
 	w.atlas = frames
 	// WS_EX_NOACTIVATE | LAYERED | TOOLWINDOW | TRANSPARENT | TOPMOST.
 	// All clicks and wheel input keep going to the application below the cat.
@@ -177,14 +171,42 @@ func (w *overlay) close() {
 		w.hwnd = 0
 	}
 }
-func (w *overlay) show(p cat.Point, pose cat.Pose, prefs settings) error {
-	n := int32(math.Round(float64(sizes[prefs.Size]) * w.display.scale))
+func (a *app) hidePets() {
+	a.cat.hide()
+	a.other.hide()
+}
+
+func (a *app) showPets(p cat.Point, pose cat.Pose, t float64) error {
+	n := int32(math.Round(float64(sizes[a.prefs.Size]) * a.display.scale))
 	n = max(32, min(n, 480))
-	w.place.Scale = w.display.scale
-	gap := cat.FollowDistance(prefs.Distance, w.display.scale)
-	t := now()
-	origin, pose := w.place.Locate(p, w.display.area, n, pose, gap, t)
-	key := cat.DisplayName(cat.Variant(prefs.Coat, prefs.Shape), pose, t)
+	a.place.Scale = a.display.scale
+	gap := cat.FollowDistance(a.prefs.Distance, a.display.scale)
+	var origin cat.Point
+	if cat.Settings(a.prefs).Paired() {
+		if a.other.hwnd == 0 {
+			instance, _, _ := instanceHandle.Call(0)
+			// Each window owns a DIB. The atlas and decode scratch space can
+			// be shared because painting runs serially on the message thread.
+			if err := a.other.create(instance, a.cat.atlas); err != nil {
+				return err
+			}
+		}
+		var second cat.Point
+		var otherPose cat.Pose
+		origin, pose, second, otherPose = a.pair.Locate(&a.place, &a.motion, p, a.display.area, n, pose, gap, t, a.prefs.Shape == "slim")
+		key := cat.Variant(a.prefs.CompanionCat, a.prefs.Shape)
+		if err := a.other.draw(second, otherPose, n, key, t+1.3); err != nil {
+			return err
+		}
+	} else {
+		a.other.hide()
+		origin, pose = a.place.Locate(a.motion.Anchor(p), a.display.area, n, pose, gap, t)
+	}
+	return a.cat.draw(origin, pose, n, cat.Variant(a.prefs.Coat, a.prefs.Shape), t)
+}
+
+func (w *overlay) draw(origin cat.Point, pose cat.Pose, n int32, variant string, t float64) error {
+	key := cat.DisplayName(variant, pose, t)
 	changed := n != w.surface.side || key != w.frameKey || !w.visible
 	if changed {
 		if w.surface.side != n {

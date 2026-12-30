@@ -7,9 +7,12 @@ function raisedFrontTail(p,slim,phase){
   p.raisedTail=true;
   const [rx,ry]=p.rear,[hx,hy]=p.head;
   const a=TAU*phase,run=p.action==='run';
-  const width=slim?40:44,hip=hy+(slim?28:32);
+  const width=slim?39:43,hip=hy+(slim?27:31);
   const lift=smooth(.15,.83,abs(cos(a)));
-  const top=hy-mix(9,(slim?46:48)-(run?12:0),lift)+2.3*sin(2*a-.6);
+  // Keep the crest just below the ears. The tail still
+  // straightens when alert and trails back a little during a sprint.
+  const browHeight=slim?17:21;
+  const top=hy-mix(9,browHeight-(run?5:0),lift)+1.5*sin(2*a-.6);
   const bow=3.5*sin(2*a)*lift;
   const flick=3.2*sin(2*a-1.2)+1.4*cos(3*a+.7);
   const cubic=(a,b,c,d,t)=>a*(1-t)**3+3*b*t*(1-t)**2+3*c*t*t*(1-t)+d*t**3;
@@ -23,11 +26,11 @@ function raisedFrontTail(p,slim,phase){
       y=cubic(ry,hip+3,hip+7,hip-6,t);
     }else if(u<.82){
       const t=(u-.36)/.46;
-      x=cubic(width,width+12,width-8+bow,width+bow,t);
+      x=cubic(width,width+9,width-6+bow,width+bow,t);
       y=cubic(hip-6,hip-22,top+18,top+6,t);
     }else{
       const t=(u-.82)/.18;
-      x=cubic(width,width+4,width+10,width+13,t)+bow;
+      x=cubic(width,width+4,width+9,width+11,t)+bow;
       y=cubic(top+6,top-.5,top-1,top+3+flick*.64,t);
     }
     p.tail[i][0]=mix(rx,hx,smooth(0,.45,u))+x*yaw;

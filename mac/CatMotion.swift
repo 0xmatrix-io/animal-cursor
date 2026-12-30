@@ -50,13 +50,14 @@ struct CatAppearance: Equatable, CaseIterable {
         return "\(prefix)\(coat.rawValue)-\(clip.rawValue)"
     }
 
-    func playgroundHTML(_ original: String, soundEnabled: Bool) -> String {
+    func playgroundHTML(_ original: String, soundEnabled: Bool, companionCat: CompanionCat = .off) -> String {
         // Change only the root tag, leaving controls and stylesheet selectors intact.
         guard let start = original.range(of: "<html ")?.lowerBound,
               let end = original[start...].firstIndex(of: ">") else { return original }
         let tag = original[start..<end]
             .replacingOccurrences(of: #"data-coat="black""#, with: #"data-coat="\#(coat.rawValue)""#)
             .replacingOccurrences(of: #"data-shape="round""#, with: #"data-shape="\#(shape.rawValue)""#)
+            .replacingOccurrences(of: #"data-companion-cat="off""#, with: #"data-companion-cat="\#(companionCat.rawValue)" data-native="true""#)
             .replacingOccurrences(of: #"data-sound="on""#, with: soundEnabled ? #"data-sound="on""# : #"data-sound="off""#)
         return original.replacingCharacters(in: start..<end, with: tag)
     }
@@ -228,6 +229,12 @@ private struct IdleCycle {
 
     init(random: @escaping () -> Double) { self.random = random }
 
+    mutating func pause(for duration: TimeInterval) {
+        guard duration > 0, anchor != nil else { return }
+        start += duration
+        end += duration
+    }
+
     private mutating func drawAction() {
         if bag.isEmpty { bag = Clip.seatedActions }
         // A round can span two bags. Don't immediately repeat an action drawn
@@ -297,6 +304,7 @@ private struct IdleCycle {
 
 /// All times are monotonic. No event history is written to disk.
 struct CatMotion {
+    private let companion: Bool
     private var previous = CGPoint.zero
     private var lastTime: TimeInterval?
     private var lastActivity: TimeInterval = 0
@@ -311,8 +319,14 @@ struct CatMotion {
     private var dragging = false
     private var idle: IdleCycle
 
-    init(random: @escaping () -> Double = { Double.random(in: 0..<1) }) {
+    init(companion: Bool = false, random: @escaping () -> Double = { Double.random(in: 0..<1) }) {
+        self.companion = companion
         idle = IdleCycle(random: random)
+    }
+
+    mutating func observeActivity(time: TimeInterval) {
+        lastActivity = time
+        if clip == .sleep || clip == .lie { play(.wake, time: time) }
     }
 
     var needsFastUpdates: Bool {
@@ -351,8 +365,9 @@ struct CatMotion {
         if clip != .meow || time - began >= 0.75 { play(.meow, time: time) }
     }
 
-    mutating func sample(_ point: CGPoint, buttons: Int, time: TimeInterval) -> Pose {
+    mutating func sample(_ point: CGPoint, buttons: Int, time: TimeInterval, pauseRest: Bool = false) -> Pose {
         defer { previous = point; lastTime = time; previousButtons = buttons }
+        if pauseRest, let lastTime { idle.pause(for: time - lastTime) }
         if lastTime == nil {
             previous = point
             lastActivity = time
@@ -376,7 +391,7 @@ struct CatMotion {
             if !isPlayingOnce || dragging {
                 heading = (Int((atan2(-dy, dx) * 4 / .pi).rounded()) + 8) % 8
             }
-            let canShake = buttons == 0 && distance <= 450 &&
+            let canShake = !companion && buttons == 0 && distance <= 450 &&
                 (!isPlayingOnce || clip == .wake || clip == .purr)
             if !canShake {
                 shake.reset(at: point)
@@ -401,7 +416,7 @@ struct CatMotion {
             return Pose(clip: .stretch, heading: heading, frame: hold)
         }
         if !isPlayingOnce {
-            (clip, began) = idle.sample(time: time, lastActivity: lastActivity)
+            (clip, began) = idle.sample(time: time, lastActivity: lastActivity + (companion ? 0.72 : 0))
         }
         let gaze: Int
         switch clip {
@@ -414,7 +429,7 @@ struct CatMotion {
         if clip == .sit && frame >= clip.frameCount {
             return Pose(clip: clip, heading: gaze, frame: 15 - abs(7 - ((frame - 9) % 14)))
         }
-        let index = frame % clip.frameCount
+        let index = (frame + (companion && clip == .idle ? 6 : 0)) % clip.frameCount
         if clip == .left || clip == .right || clip == .both {
             return Pose(clip: clip, heading: gaze, frame: index, clickTarget: pressPoint, clickBegan: began)
         }
@@ -576,9 +591,23 @@ struct Placement {
 
     var needsFastUpdates: Bool { chasing || stroll != nil || pounce != nil || brake != nil }
 
-    init(initialAngle: CGFloat? = nil, random: @escaping () -> Double = { Double.random(in: 0..<1) }) {
+    init(initialAngle: CGFloat? = nil, initialStride: CGFloat = 0,
+         random: @escaping () -> Double = { Double.random(in: 0..<1) }) {
         self.random = random
         self.initialAngle = initialAngle ?? CGFloat(random()) * 2 * .pi
+        self.stride = initialStride
+    }
+
+    // A gesture interrupting a greeting starts from the last visible position.
+    mutating func placeForGreeting(at point: CGPoint, time: TimeInterval) {
+        stop()
+        center = point
+        lastTime = time
+        previousRunHeading = nil
+        brake = nil
+        pounce = nil
+        stroll = nil
+        nextStroll = .infinity
     }
 
     private func smooth(_ value: CGFloat) -> CGFloat {
@@ -838,9 +867,11 @@ struct Placement {
     }
 
     mutating func layout(_ input: Pose, at target: CGPoint, in screen: CGRect, side: CGFloat,
-                         distance: FollowDistance = .medium, time: TimeInterval) -> (origin: CGPoint, pose: Pose) {
-        let radius = side * 0.487 + CGFloat(distance.rawValue)
-        let margin = min(0.39 * side, 0.68 * radius)
+                         distance: FollowDistance = .medium, time: TimeInterval,
+                         avoiding leader: CGPoint? = nil) -> (origin: CGPoint, pose: Pose) {
+        let stopDistance = side * 0.487 + CGFloat(distance.rawValue)
+        let radius = stopDistance + (leader == nil ? 0 : 0.73 * side)
+        let margin = min(0.39 * side, 0.68 * stopDistance)
         let area = screen.insetBy(dx: margin, dy: margin)
         let here = center ?? landing(near: target, angle: initialAngle, radius: radius, in: area)
         let dt = min(0.05, max(0, time - (lastTime ?? time)))
@@ -933,6 +964,12 @@ struct Placement {
             if input.clip.isScrolling {
                 visible = Pose(clip: input.clip, heading: here.x < target.x ? 1 : 3, frame: input.frame)
             }
+        }
+        if let leader, hypot(next.x - leader.x, next.y - leader.y) < 0.68 * side {
+            let station = CatPair.clearSpot(near: next, avoiding: leader, pointer: target, area: area, side: side)
+            let length = hypot(station.x - here.x, station.y - here.y)
+            let fraction = center == nil ? 1 : min(1, topSpeed * dt / max(0.001, length))
+            next = lerp(here, station, fraction)
         }
         if visible.clip.seated || visible.clip == .lie || visible.clip == .sleep || visible.clip == .wake {
             // All rest poses share the same three-quarter angle, turned toward the pointer.

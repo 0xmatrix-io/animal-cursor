@@ -12,7 +12,7 @@ mkdir -p "$bin" "$resources"
 plutil -lint Info.plist
 cp Info.plist "$app/Contents/"
 cp public.key "$resources/"
-xcrun swiftc -parse-as-library -swift-version 6 -O -whole-module-optimization -target "arm64-apple-macosx14.0" Main.swift CatMotion.swift CatPanel.swift OutputAudio.swift Companion.swift Update.swift -o "$bin/AnimalCursor"
+xcrun swiftc -parse-as-library -swift-version 6 -O -whole-module-optimization -target "arm64-apple-macosx14.0" Main.swift CatMotion.swift CatPair.swift CatPanel.swift OutputAudio.swift Companion.swift Update.swift -o "$bin/AnimalCursor"
 for src in ../native-assets/*.png ../native-assets/AppIcon.icns ../sound/meow*.wav ../sound/bark*.wav ../Playground.html; do
     if [[ -f "$src" ]]; then cp "$src" "$resources/"; fi
 done

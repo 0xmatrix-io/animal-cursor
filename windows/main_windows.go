@@ -89,7 +89,10 @@ type app struct {
 	paused, tracking, suspended, busy, closing bool
 	browser                                    uintptr
 	waitBrowser                                float64
-	cat                                        overlay
+	cat, other                                 overlay
+	display                                    desktop
+	place                                      cat.Placement
+	pair                                       cat.Pair
 	prefs                                      settings
 	motion                                     cat.Motion
 	volume                                     volumeMonitor
@@ -117,8 +120,8 @@ func (a *app) tick() {
 	}
 	p, ok := point()
 	monitorPoint := a.motion.Anchor(p)
-	if !ok || !a.cat.display.refresh(monitorPoint) {
-		a.cat.hide()
+	if !ok || !a.display.refresh(monitorPoint) {
+		a.hidePets()
 		a.setInterval(100)
 		return
 	}
@@ -129,26 +132,30 @@ func (a *app) tick() {
 		}
 	}
 	buttons := pressed()
-	a.cat.place.Held = buttons != 0
-	pose := a.motion.Sample(p, buttons, a.cat.display.scale, t)
+	a.place.Held = buttons != 0
+	pose := a.motion.Sample(p, buttons, a.display.scale, t)
 	anchor := a.motion.Anchor(p)
-	if anchor != monitorPoint && !a.cat.display.refresh(anchor) {
-		a.cat.hide()
+	if anchor != monitorPoint && !a.display.refresh(anchor) {
+		a.hidePets()
 		return
 	}
-	if e := a.cat.show(anchor, pose, a.prefs); e != nil {
+	if e := a.showPets(p, pose, t); e != nil {
 		a.paused = true
 		a.visibility()
 		alert("暂时无法显示伙伴。\n" + e.Error())
 		return
 	}
-	if a.cat.place.Animating() {
+	if a.place.Animating() || a.pair.Animating() {
 		a.setInterval(16)
 		return
 	}
 	switch pose.Name {
 	case "sleep":
-		a.setInterval(100)
+		if a.other.visible && !a.pair.Sleeping() {
+			a.setInterval(50)
+		} else {
+			a.setInterval(100)
+		}
 	case "idle", "sit", "groom", "scratch", "watch", "knead", "yawn":
 		a.setInterval(50)
 	default:
@@ -178,12 +185,12 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 	case 0x00FF: // WM_INPUT
 		a.rawEvent(l)
 	case 0x007E, 0x02E0, 0x001A: // display, DPI or settings changed
-		a.cat.display.handle = 0
+		a.display.handle = 0
 	case 0x0218: // WM_POWERBROADCAST
 		if w == 4 || w == 7 || w == 18 {
 			a.suspended = w == 4
 			a.volume.nextDevice = 0
-			a.cat.display.handle = 0
+			a.display.handle = 0
 			if a.owner != 0 {
 				a.visibility()
 			}
@@ -246,10 +253,15 @@ func (a *app) run() error {
 	}
 	a.taskbar, _, _ = registerMessage.Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
 	a.prefs = loadSettings()
-	if err = a.cat.create(instance); err != nil {
+	frames, err := cat.OpenFrames(frameData)
+	if err != nil {
+		return err
+	}
+	if err = a.cat.create(instance, frames); err != nil {
 		return err
 	}
 	defer a.cat.close()
+	defer a.other.close()
 	a.volume.begin()
 	defer a.volume.close()
 	if !a.tray(0) {

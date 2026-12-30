@@ -46,8 +46,13 @@ func (c Companion) Voice(up bool) string {
 
 type Settings struct {
 	Coat, Shape              string
+	CompanionCat             string `json:"companionCat"`
 	Size, Distance           int
 	Sound, DisableAutoUpdate bool
+}
+
+func (s Settings) Paired() bool {
+	return (s.CompanionCat == "orange" || s.CompanionCat == "black") && !Partner(s.Shape).IsDog()
 }
 
 func DecodeSettings(data []byte) Settings {
@@ -57,6 +62,9 @@ func DecodeSettings(data []byte) Settings {
 	}
 	if s.Coat != "orange" {
 		s.Coat = "black"
+	}
+	if s.CompanionCat != "orange" && s.CompanionCat != "black" {
+		s.CompanionCat = "off"
 	}
 	s.Shape = Partner(s.Shape).Shape
 	if s.Size < 0 || s.Size > 2 {
@@ -77,19 +85,24 @@ func Variant(coat, shape string) string {
 
 // Playground returns the offline HTML with this desktop companion's settings
 // as the initial state. Never change the embedded default buffer.
-func Playground(src []byte, coat, shape string, sound bool, distance int) []byte {
-	if coat == "orange" {
+func Playground(src []byte, prefs Settings) []byte {
+	if prefs.Coat == "orange" {
 		src = bytes.Replace(src, []byte(`data-coat="black"`), []byte(`data-coat="orange"`), 1)
 	}
-	if shape = Partner(shape).Shape; shape != "round" {
+	if shape := Partner(prefs.Shape).Shape; shape != "round" {
 		src = bytes.Replace(src, []byte(`data-shape="round"`), []byte(`data-shape="`+shape+`"`), 1)
 	}
-	if !sound {
+	if !prefs.Sound {
 		src = bytes.Replace(src, []byte(`data-sound="on"`), []byte(`data-sound="off"`), 1)
 	}
-	if distance != 1 {
-		value := fmt.Sprintf(`data-distance="%.0f"`, FollowDistance(distance, 1))
+	if prefs.Distance != 1 {
+		value := fmt.Sprintf(`data-distance="%.0f"`, FollowDistance(prefs.Distance, 1))
 		src = bytes.Replace(src, []byte(`data-distance="22"`), []byte(value), 1)
 	}
-	return src
+	other := prefs.CompanionCat
+	if other != "black" && other != "orange" {
+		other = "off"
+	}
+	// An explicit desktop "off" must also override the browser's saved choice.
+	return bytes.Replace(src, []byte(`data-companion-cat="off"`), []byte(`data-companion-cat="`+other+`" data-native="true"`), 1)
 }

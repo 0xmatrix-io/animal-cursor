@@ -39,6 +39,9 @@ type notifyData struct {
 var sizes = [3]int{58, 82, 114}
 var labels = [3]string{"小", "中", "大"}
 var distances = [3]string{"近", "中", "远"}
+var secondCats = [3]struct{ key, title string }{
+	{"off", "关闭"}, {"black", "第二只黑猫"}, {"orange", "第二只橘猫"},
+}
 
 type settings cat.Settings
 
@@ -76,6 +79,8 @@ func (a *app) tray(verb uintptr) bool {
 	}
 	if partner.IsDog() {
 		tag = partner.Name + " · " + tag
+	} else if cat.Settings(a.prefs).Paired() {
+		tag += " + " + partnerColor(a.prefs.CompanionCat)
 	}
 	if a.hidden() {
 		tag = "已暂停"
@@ -85,6 +90,12 @@ func (a *app) tray(verb uintptr) bool {
 	r, _, _ := notify.Call(verb, uintptr(unsafe.Pointer(&data)))
 	return r != 0
 }
+func partnerColor(coat string) string {
+	if coat == "orange" {
+		return "橘猫"
+	}
+	return "黑猫"
+}
 func (a *app) playground() {
 	dir, e := appDirectory()
 	if e == nil {
@@ -92,7 +103,7 @@ func (a *app) playground() {
 	}
 	path := filepath.Join(dir, "Playground.html")
 	if e == nil {
-		content := cat.Playground(playgroundHTML, a.prefs.Coat, a.prefs.Shape, a.prefs.Sound, a.prefs.Distance)
+		content := cat.Playground(playgroundHTML, cat.Settings(a.prefs))
 		e = os.WriteFile(path, content, 0600)
 	}
 	if e != nil {
@@ -117,7 +128,7 @@ func (a *app) playground() {
 func (a *app) browserChanged(t float64) {
 	if a.waitBrowser > 0 && t >= a.waitBrowser {
 		active, _, _ := getWindow.Call()
-		if active != 0 && active != a.owner && active != a.cat.hwnd {
+		if active != 0 && active != a.owner && active != a.cat.hwnd && active != a.other.hwnd {
 			a.browser = active
 			a.visibility()
 		}
@@ -134,11 +145,12 @@ func (a *app) visibility() {
 	a.volume.valid = false
 	if a.hidden() {
 		a.volume.stop()
-		a.cat.hide()
+		a.hidePets()
 		watchPointer(0)
 		a.setInterval(250)
 	} else {
 		a.motion.Resume()
+		a.pair = cat.Pair{}
 		watchPointer(a.owner)
 		a.setInterval(16)
 	}
@@ -153,7 +165,7 @@ func (a *app) menu() {
 		return
 	}
 	a.tracking = true
-	a.cat.hide()
+	a.hidePets()
 	defer func() { a.tracking = false }()
 	menu, _, _ := popup.Call()
 	if menu == 0 {
@@ -190,6 +202,13 @@ func (a *app) menu() {
 	appendItem.Call(menu, 0x10, shapes, uintptr(unsafe.Pointer(wide("伙伴 · "+partner.Name))))
 	add(menu, 3, partner.Black, a.prefs.Coat == "black", false)
 	add(menu, 4, partner.Orange, a.prefs.Coat == "orange", false)
+	if !partner.IsDog() {
+		pairMenu, _, _ := popup.Call()
+		for i, option := range secondCats {
+			add(pairMenu, uintptr(50+i), option.title, option.key == a.prefs.CompanionCat, false)
+		}
+		appendItem.Call(menu, 0x10, pairMenu, uintptr(unsafe.Pointer(wide("双猫同行"))))
+	}
 	submenu, _, _ := popup.Call()
 	for i, label := range labels {
 		add(submenu, uintptr(10+i), label, i == a.prefs.Size, false)
@@ -268,6 +287,10 @@ func (a *app) command(choice uintptr) {
 		}
 	case 41:
 		a.startUpdate(true, nil)
+	case 50, 51, 52:
+		if !cat.Partner(a.prefs.Shape).IsDog() {
+			a.prefs.CompanionCat = secondCats[choice-50].key
+		}
 	case 20, 21, 22, 23:
 		a.prefs.Shape = cat.Companions[choice-20].Shape
 		if cat.Partner(old.Shape).IsDog() != cat.Partner(a.prefs.Shape).IsDog() {
@@ -280,6 +303,10 @@ func (a *app) command(choice uintptr) {
 		a.prefs.Size = int(choice - 10)
 	}
 	if old != a.prefs {
+		if cat.Settings(old).Paired() != cat.Settings(a.prefs).Paired() {
+			a.pair = cat.Pair{}
+			a.other.hide()
+		}
 		a.prefs.save()
 		a.tray(1)
 	}

@@ -15,6 +15,18 @@ const renderers={round:renderCat,slim:renderSlim,puppy:renderPuppy,golden:render
 let shape=Object.hasOwn(renderers,prefs.shape)?prefs.shape:'round';
 let orange=prefs.coat==='orange', page='play', sound=prefs.sound!=='off', volume=.55, preview=null, anim=null, hintTimer,volTimer;
 const isDog=(fit=shape)=>fit==='puppy'||fit==='golden';
+const companion=$('#companion');
+function initialCompanion(){
+  const valid=c=>['off','black','orange'].includes(c);
+  const requested=new URLSearchParams(location.search).get('companionCat');
+  if(valid(requested))return requested;
+  // A desktop selection (including an explicit "off") takes precedence over browser storage.
+  if(prefs.native==='true'||prefs.companionCat!=='off')return valid(prefs.companionCat)?prefs.companionCat:'off';
+  try{const stored=localStorage.getItem('companionCat');if(valid(stored))return stored}catch{}
+  return 'off';
+}
+let companionCat=initialCompanion();
+const paired=()=>!isDog()&&companionCat!=='off';
 const dogLabels={
   groom:'甩甩水',scratch:'挠耳朵',watch:'玩网球',knead:'挖土',yawn:'打哈欠',
   stretch:'邀玩',purr:'追尾巴',meow:'汪一声',scrollUp:'坐立',scrollDown:'嗅地'
@@ -158,8 +170,27 @@ class IdleRoutine{
   }
 }
 const resting=new IdleRoutine();
+const pair={
+  motor:new KittenChase(),rest:new IdleRoutine(),pos:null,key:'',input:null,meeting:null,
+  settled:null,bag:[],previous:null,next:0,arrived:0
+};
+pair.motor.phase=.43;
+function resetPair(){
+  pair.motor.stop();pair.rest.interrupt();
+  pair.input=pair.meeting=pair.settled=pair.pos=null;
+  pair.arrived=0;pair.key='';companion.style.visibility='hidden';
+}
+for(const btn of $$('[data-companion]')){
+  btn.onclick=()=>{
+    companionCat=btn.dataset.companion;
+    try{localStorage.setItem('companionCat',companionCat)}catch{}
+    chooseShape(false);resetPair();repaint();
+    if(page==='play'){focusMode=true;preview=anim=null;lastAction=now();catPosition=null}
+    $('#styleButton').focus({preventScroll:true});
+  }
+}
 motionPreference.addEventListener('change',e=>{
-  noMotion=e.matches;pursuit.cancelBrake();resting.interrupt();lastAction=now();
+  noMotion=e.matches;pursuit.cancelBrake();resting.interrupt();resetPair();lastAction=now();
 });
 function startPosition(size){
   const r=arena.getBoundingClientRect();
@@ -175,7 +206,7 @@ for(const btn of $$('[data-fit]')){
       activeSound?.pause();activeSound=null;repeatSound=-5;
       clearTimeout(hintTimer);$('#plus').textContent='';$('#plus').classList.remove('show');
     }
-    shape=btn.dataset.fit;chooseShape(false);repaint();
+    shape=btn.dataset.fit;chooseShape(false);resetPair();repaint();
     updateExample(isDog());
     if(page==='play'){focusMode=true;preview=anim=null;lastAction=now();catPosition=null}
     $('#styleButton').focus({preventScroll:true});
@@ -187,6 +218,8 @@ function repaint(){
   const dog=isDog(),golden=shape==='golden';
   const coats=golden?['蜜金','浅金']:dog?['黑棕色','奶油色']:['黑猫','橘猫'];
   prefs.shape=shape;prefs.coat=orange?'orange':'black';
+  prefs.companionCat=companionCat;$('#companions').hidden=dog;
+  setActive($$('[data-companion]'),$('[data-companion="'+companionCat+'"]'));
   displaySound();
   const selected=$('[data-fit="'+shape+'"]');
   $('#styleButton span').textContent=selected.textContent;
@@ -267,7 +300,7 @@ function animateSheet(time){
   }
 }
 function showPage(next){
-  page=next;preview=anim=null;pursuit.cancelBrake();resting.interrupt();
+  page=next;preview=anim=null;pursuit.cancelBrake();resting.interrupt();resetPair();
   for(const s of ['play','sheet','studio'])$('#'+s).hidden=s!==next;
   setActive($$('nav button'),$('nav [data-page="'+next+'"]'));
   if(page==='sheet'){initSheet();allFrames()}
@@ -386,7 +419,7 @@ function measure(e){
   const time=now(),old=point,dt=time-lastMove;
   setPoint(e);
   const dx=point.x-old.x,dy=point.y-old.y,ds=hypot(dx,dy);
-  if(ds>0)pursuit.cancelBrake();
+  if(ds>0){pursuit.cancelBrake();if(pair.meeting||pair.settled!==null)lastAction=time}
   if(ds<.45)return;
   if((anim?.m==='scrollUp'||anim?.m==='scrollDown')&&ds>5)anim=null;
   if(anim?.anchor&&hypot(point.x-anim.anchor.x,point.y-anim.anchor.y)>5)anim=null;
@@ -432,11 +465,12 @@ listen('pointerdown',e=>{
 });
 function release(){if(dot.classList.contains('hit'))lastAction=now();dot.classList.remove('hit');if(drag){drag=null;yarn.classList.remove('drag');react('both',.66,2)}}
 listen('pointerup',release);listen('pointercancel',release);
-function leave(){tracking=false;pursuit.stop();dot.style.visibility='hidden';document.body.classList.remove('live');release()}
+function leave(){tracking=false;pursuit.stop();if(paired())lastAction=now();dot.style.visibility='hidden';document.body.classList.remove('live');release()}
 document.documentElement.onpointerleave=e=>{if(e.pointerType!=='touch'&&!drag)leave()};
 listen('blur',leave);
 listen('contextmenu',e=>{if(e.target.closest('#app')&&!e.target.closest('input,textarea'))e.preventDefault()});
 listen('wheel',e=>{
+  if(paired())lastAction=now();
   if(page!=='play'||e.ctrlKey||e.target.closest('#shapeMenu,.fs-menu,textarea,.fs-info'))return;
   if(e.target.closest('#volume')){changeVolume(volume-Math.sign(e.deltaY)*.06);return}
   if(Math.abs(e.deltaY)<.01)return;
@@ -464,11 +498,184 @@ listen('keydown',e=>{
     if(e.key==='ArrowLeft'||e.key==='ArrowRight')step(e.key==='ArrowLeft'?-1:1);
   }
 });
+function drawPet(node,pos,m,d,t,skin,time,key){
+  const S=pos.size;
+  node.style.transform='translate3d('+(pos.x-S*.5)+'px,'+(pos.y-S*.5)+'px,0) scale('+S/160+')';
+  node.style.visibility='visible';
+  const frame=noMotion&&m==='idle'?0:Math.floor(t*motions[m][1]);
+  const sweep=!isDog()&&d===2&&frontSweep.clips.includes(m);
+  const row=sweep&&!noMotion?Math.floor(time*frontSweep.rows/frontSweep.seconds)%frontSweep.rows:0;
+  const tailPhase=sweep?row/frontSweep.rows:undefined;
+  const sample=sweep&&m==='idle'?tailPhase:frame/motions[m][1];
+  const next=m+'|'+sample+'|'+d+'|'+skin+'|'+row;
+  if(key!==next)picture(node,m,d,sample,skin,false,false,shape,tailPhase);
+  return next;
+}
+function drawCompanion(m,d,t,time){
+  pair.key=drawPet(companion,pair.pos,m,d,t,companionCat==='orange',time+.43*frontSweep.seconds,pair.key);
+}
+// Find the nearest open spot around the pointer. In corners, move the second cat
+// onto a wider arc instead of squeezing both of them into the same spot.
+function companionSpot(target,S){
+  const from=pair.pos||catPosition,margin=.43*S;
+  const angle=Math.atan2(from.y-target.y,from.x-target.x);
+  const radius=max(.64*S,standOff(S,distance));
+  let best=Infinity,spot;
+  for(const extra of [0,.42*S,.88*S]){
+    for(let i=0;i<24;i++){
+      const a=angle+i*TAU/24;
+      const x=clamp(target.x+(radius+extra)*cos(a),margin,innerWidth-margin);
+      const y=clamp(target.y+(radius+extra)*sin(a),margin,innerHeight-margin);
+      const sep=hypot(x-catPosition.x,y-catPosition.y),dist=hypot(x-target.x,y-target.y);
+      const score=hypot(x-from.x,y-from.y)+extra*1.45+max(0,.91*S-sep)*6+max(0,radius-dist)*3;
+      if(score<best){best=score;spot={x,y}}
+    }
+  }
+  return spot;
+}
+function separate(x,y,size){
+  const c=catPosition,r=.83*size,margin=.42*size;
+  if(hypot(x-c.x,y-c.y)>=r)return {x,y};
+  const a=Math.atan2(y-c.y,x-c.x);
+  for(let i=0;i<=12;i++)for(const sign of [1,-1]){
+    const angle=a+i*sign*PI/12,px=c.x+r*cos(angle),py=c.y+r*sin(angle);
+    if(insideScreen(px,py,margin))return {x:px,y:py};
+  }
+  return {x,y};
+}
+function followCompanion(time,dt,stageSpot,target){
+  const S=catPosition.size,motor=pair.motor;
+  const goal=pair.settled!==null?pair.pos:stageSpot||companionSpot(target,S);
+  const from=pair.pos||goal,dx=goal.x-from.x,dy=goal.y-from.y,gap=hypot(dx,dy);
+  motor.speed=min(940,8*gap,motor.speed+4100*dt);
+  const u=gap<1?1:min(1,motor.speed*dt/gap);
+  const pos=separate(from.x+dx*u,from.y+dy*u,S);
+  // A pointer event can interrupt a nuzzle when the two cats are very close.
+  // Ease back into the running lane instead of snapping to its minimum spacing.
+  const stepLength=hypot(pos.x-from.x,pos.y-from.y);
+  if(stepLength>1200*dt){
+    pos.x=mix(from.x,pos.x,1200*dt/stepLength);pos.y=mix(from.y,pos.y,1200*dt/stepLength);
+  }
+  const step=motor.gait(from,pos.x,pos.y,S,dt,gap);
+  pair.pos={...pos,size:S};
+  motor.pursuing=gap>=1;
+  if(step.m){
+    pair.arrived=time;pair.rest.interrupt();
+    drawCompanion(step.m,step.d,step.t,time);return;
+  }
+  const look=stageSpot||pair.settled!==null?catPosition:target;
+  const side=look.x>=pos.x?1:3;
+  const rest=page==='play'&&!preview&&!anim&&!drag&&!dot.classList.contains('hit')&&
+    pair.rest.sample(time,max(lastAction,pair.arrived)+.57,side);
+  if(rest)drawCompanion(rest.m,rest.d,rest.t,time);
+  else drawCompanion('idle',stageSpot&&pair.settled===null?side:directionOf(look.x-pos.x,look.y-pos.y),(time/2+.43)%1,time);
+}
+const meetings={
+  nose:{hold:1},tap:{gap:.79,hold:motions.left[2]+.067},swap:{gap:.86,hold:1.4},
+  roll:{gap:.91,hold:motions.roll[2]+.30},talk:{gap:1,hold:motions.meow[2]+.95}
+};
+function beginMeeting(time,stageCenter){
+  // Draw at the start, so interrupting a greeting still advances to the next one.
+  if(!pair.bag.length)pair.bag=Object.keys(meetings);
+  const choices=pair.bag.filter(k=>k!==pair.previous);
+  const kind=pair.previous===null?'nose':choices[Math.floor(Math.random()*choices.length)];
+  const swap=kind==='swap';
+  const S=catPosition.size,firstLeft=catPosition.x<=pair.pos.x;
+  const x=stageCenter?.x??clamp(point.x,.97*S,innerWidth-.97*S);
+  let y=stageCenter?.y;
+  if(!stageCenter){
+    const clearance=(swap?1.04:.61)*S,margin=(swap?.88:.45)*S;
+    const above=point.y-clearance,below=point.y+clearance;
+    const high=above>=margin,low=below<=innerHeight-margin;
+    if(!high&&!low)return;
+    // Near an edge, let the cat with room on the outside take the longer route.
+    const left=firstLeft?catPosition:pair.pos,right=firstLeft?pair.pos:catPosition;
+    const nearY=point.x<.9*S?left.y:point.x>innerWidth-.9*S?right.y:(left.y+right.y)/2;
+    y=high&&(!low||nearY<=point.y)?above:below;
+  }else if(swap){
+    y=clamp(y,.88*S,innerHeight-.88*S);
+  }
+  pair.previous=kind;pair.bag.splice(pair.bag.indexOf(kind),1);
+  pair.meeting={start:time,a:catPosition,b:pair.pos,firstLeft,x,y,S,kind,
+    gap:shape==='slim'?.63:.68,...meetings[kind]};
+  pursuit.stop();pair.motor.stop();
+}
+function meet(time,stageCenter){
+  if(pair.input!==lastAction){
+    pair.input=lastAction;pair.next=lastAction+2;
+    pair.meeting=pair.settled=null;
+  }
+  if(noMotion||preview||anim||drag||page!=='play'||dot.classList.contains('hit')||!$('#shapeMenu').hidden){
+    pair.meeting=pair.settled=null;return false;
+  }
+  if(!pair.meeting&&time>=pair.next&&catPosition&&pair.pos&&
+    ![resting,pair.rest].some(r=>r.asleep||r.phase==='wake'))beginMeeting(time,stageCenter);
+  if(!pair.meeting)return false;
+  const {start,a,b,firstLeft,x,y,S,kind,gap,hold}=pair.meeting;
+  const age=time-start,contact=age-.7,retreat=contact-hold;
+  const approach=ease(age/.7),back=ease(retreat/.47);
+  const nuzzle=kind==='nose'?.009*windowed(contact,0,.36,.58,1):0;
+  const span=(mix(gap,.92,back)-nuzzle)*S;
+  function pose(from,left,offset){
+    const end=x+(left?-1:1)*span/2;
+    const pos={x:mix(from.x,end,approach),y:mix(from.y,y,approach),size:S};
+    let d=left?0:4,m='idle',t=(time/2+offset)%1;
+    const strike=contact-(left?0:.067);
+    if(contact<0&&hypot(end-from.x,y-from.y)>S*.05){
+      d=directionOf(end-from.x,y-from.y);m='walk';t=(approach+offset)%1;
+      // Cats on opposite sides of the pointer must go around it to meet.
+      const dx=end-from.x,dy=y-from.y,rx=from.x-point.x,ry=from.y-point.y;
+      const near=clamp(-(rx*dx+ry*dy)/(dx*dx+dy*dy));
+      if(!stageCenter&&hypot(rx+near*dx,ry+near*dy)<.49*S){
+        const a=Math.atan2(ry,rx),turn=Math.atan2(y-point.y,end-point.x)-a;
+        let arc=Math.atan2(sin(turn),cos(turn));
+        if(ry*(y-point.y)<0&&abs(arc)>PI*.75&&(left?ry*arc<0:ry*arc>0))arc-=Math.sign(arc)*TAU;
+        const angle=a+approach*arc;
+        const radius=mix(hypot(rx,ry),hypot(end-point.x,y-point.y),approach);
+        pos.x=clamp(point.x+radius*cos(angle),.39*S,innerWidth-.39*S);
+        pos.y=clamp(point.y+radius*sin(angle),.39*S,innerHeight-.39*S);
+      }
+    }else if(kind==='swap'&&contact>=0){
+      // Opposite halves of an ellipse. The tangent, not the other cat, sets the running direction.
+      const u=clamp(contact/.96),angle=PI*ease(u),side=left?-1:1;
+      pos.x=x+side*span*.5*cos(angle);pos.y=y+side*.43*S*sin(angle);
+      if(u<1){
+        d=directionOf(-side*sin(angle),side*cos(angle));m=u<.13||u>.87?'walk':'run';
+        t=(2.6*ease(u)+offset)%1;
+      }else d=left?4:0;
+    }else if(kind==='roll'||kind==='talk'){
+      const action=kind==='roll'?'roll':'meow',elapsed=contact-(left?0:hold-motions[action][2]);
+      if(elapsed>=0&&elapsed<motions[action][2]){m=action;t=elapsed/motions[action][2]}
+    }else if(kind==='tap'&&strike>=0&&strike<motions.left[2]){
+      m=left?'left':'right';t=strike/motions[m][2];
+      // Hold the leading paw until the other cat makes contact.
+      if(left&&t>.48)t=.48+max(0,t-.60)*1.3;
+    }else if(retreat>0&&back<1){
+      m='walk';t=(1-back+offset)%1;
+    }
+    return {pos,m,d,t};
+  }
+  const one=pose(a,firstLeft,0),two=pose(b,!firstLeft,.43);
+  catPosition=one.pos;pair.pos=two.pos;
+  lastKey=drawPet(cat,catPosition,one.m,one.d,one.t,orange,time,lastKey);
+  drawCompanion(two.m,two.d,two.t,time);mark('move');
+  if(back===1){
+    // Pause both idle clocks during play. Restarting them here would prevent real naps.
+    for(const routine of [resting,pair.rest]){
+      if(routine.input===null)continue;
+      routine.start+=age;routine.until+=age;
+      routine.direction=(routine===resting)===(catPosition.x<pair.pos.x)?1:3;
+    }
+    pair.meeting=null;pair.settled=time;pair.next=time+4+3*Math.random();
+  }
+  return true;
+}
+listen('resize',()=>{if(paired())lastAction=now()});
 function draw(time){
   const dt=clamp(time-lastTime,.001,.08);lastTime=time;
   if(page==='studio')studioFrame(time);
   if(page==='sheet')animateSheet(time);
-  if(page!=='play'&&!tracking){cat.style.visibility='hidden';return}
+  if(page!=='play'&&!tracking){cat.style.visibility=companion.style.visibility='hidden';return}
   if(preview&&time-preview.start>preview.duration){preview=null;lastAction=time}
   if(anim&&time-anim.start>anim.duration){
     if(anim.anchor)catPosition={...anim.end,size:anim.size};
@@ -483,6 +690,17 @@ function draw(time){
   let m='idle',d=stage?1:pursuit.facing,t=time/2%1,which='move';
   const demoChase=preview?.id==='move';
   $('#lure').hidden=!demoChase;
+  let stageSpot,companionTarget=point;
+  if(paired()){
+    const center=stage?{x:r.left+r.width*.46,y:r.top+r.height*.41}:null;
+    if(meet(time,center))return;
+    if(stage&&!demoChase&&preview?.id!=='stretch'){
+      const left=!pair.pos||!catPosition||catPosition.x<=pair.pos.x;
+      x=center.x+(left?-.46:.46)*size;y=center.y;d=left?1:3;
+      stageSpot={x:center.x+(left?.46:-.46)*size,y};
+      if(pair.settled!==null){x=catPosition.x;y=catPosition.y;stageSpot=pair.pos;d=left?0:4}
+    }
+  }
   if(preview){
     const {id,start}=preview,secs=time-start;
     which=id;m=id==='move'?'walk':id==='wheel'?(secs<.58?'scrollUp':'scrollDown'):id;d=id==='right'?1:id==='both'?2:id==='fall'?2:3;
@@ -491,6 +709,7 @@ function draw(time){
       const radius=min(235,r.width*.375);
       const u=ease((secs-.16)/.32)-ease((secs-1.55)/.38);
       const target={x:r.left+r.width*.5+radius*(2*u-1),y:r.top+r.height*.5+sin(secs*3)*min(r.height*.12,24)};
+      companionTarget=target;
       const lure=$('#lure');
       lure.style.transform='translate3d('+target.x+'px,'+target.y+'px,0)';
       size=min(size,154,max(90,r.width*.29));
@@ -498,6 +717,7 @@ function draw(time){
       x=p.x;y=p.y;d=p.d;m=p.m||'idle';t=p.t??time/2%1;
     }else if(id==='stretch'){
       const b=yarn.getBoundingClientRect();x=b.left+b.width*.48-size*.32;y=b.top+b.height*.5-size*.2;d=1;
+      companionTarget={x:b.left+b.width*.5,y:b.top+b.height*.5};
     }else if(id==='sleep'){
       m=secs<.6?'sit':secs<1.35?'lie':'sleep';t=m==='sit'?secs/.95:m==='lie'?(secs-.6)/.75:secs/2.5%1;
     }else if(['left','right','both'].includes(id)&&t>.89)t=.89;
@@ -509,7 +729,8 @@ function draw(time){
     ({m,d}=anim);which=m==='wake'?'move':m;t=clamp((time-anim.start)/anim.duration,0,.999);
     if(m==='scrollUp'||m==='scrollDown')which='wheel';
   }else if(page==='play'&&!dot.classList.contains('hit')){
-    const side=!tracking||point.x>=(catPosition?.x??x)?1:3;
+    const lookX=stageSpot?.x??(pair.settled!==null?pair.pos.x:tracking?point.x:Infinity);
+    const side=lookX>=(catPosition?.x??x)?1:3;
     const rest=resting.sample(time,lastAction,side);
     if(rest){({m,t,d}=rest);which=m==='wake'?'move':'sleep'}
   }
@@ -530,7 +751,9 @@ function draw(time){
       }
     }else{
       const from=catPosition||startPosition(size);
-      if(anim&&anim.m!=='wake'){
+      if(pair.settled!==null){
+        x=from.x;y=from.y;if(m==='idle')d=pair.pos.x>x?0:4;
+      }else if(anim&&anim.m!=='wake'){
         pursuit.stop();x=from.x;y=from.y;
       }else{
         const free=page==='play'&&!noMotion&&!anim&&m==='idle'&&!dot.classList.contains('hit');
@@ -546,21 +769,13 @@ function draw(time){
   const k=(stage&&!demoChase||drag)&&!noMotion?1-Math.exp(-dt*(stage?13:20)):1;
   catPosition.x+=k*(x-catPosition.x);catPosition.y+=k*(y-catPosition.y);
   catPosition.size=mix(catPosition.size,size,anim?.anchor||noMotion?1:1-Math.exp(-dt*20));
-  const S=catPosition.size;
-  cat.style.transform='translate3d('+(catPosition.x-S*.5)+'px,'+(catPosition.y-S*.5)+'px,0) scale('+S/160+')';
-  cat.style.visibility='visible';
   if(page==='play')mark(which);
-  const frame=noMotion&&m==='idle'?0:Math.floor(t*motions[m][1]);
-  const sweep=!isDog()&&d===2&&frontSweep.clips.includes(m);
-  const row=sweep&&!noMotion?Math.floor(time*frontSweep.rows/frontSweep.seconds)%frontSweep.rows:0;
-  const tailPhase=sweep?row/frontSweep.rows:undefined;
-  const sample=sweep&&m==='idle'?tailPhase:frame/motions[m][1];
-  const key=m+'|'+sample+'|'+d+'|'+orange+'|'+row;
-  if(lastKey!==key){picture(cat,m,d,sample,orange,false,false,shape,tailPhase);lastKey=key}
+  lastKey=drawPet(cat,catPosition,m,d,t,orange,time,lastKey);
+  if(paired())followCompanion(time,dt,stageSpot,companionTarget);
 }
 function loop(stamp){
   const time=stamp/1000;
-  if(time-lastTime>(time-lastMove<.28||anim||preview||drag||pursuit.pursuing||pursuit.stroll?0:page==='play'?.025:.015))draw(time);
+  if(time-lastTime>(time-lastMove<.28||anim||preview||drag||pursuit.pursuing||pursuit.stroll||pair.meeting||pair.motor.pursuing?0:page==='play'?.025:.015))draw(time);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

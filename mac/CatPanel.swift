@@ -35,13 +35,14 @@ struct SpriteTile: Equatable {
 
 @MainActor
 final class Atlases {
-    private let images = NSCache<NSString, CGImage>()
+    private let images: NSCache<NSString, CGImage>
     private var unavailable = Set<String>()
     private let decode: (String) -> CGImage?
     private var currentSheet: (name: String, image: CGImage)?
     private var currentFrame: (tile: SpriteTile, image: CGImage)?
 
-    init(decode: @escaping (String) -> CGImage? = Atlases.load) {
+    init(images: NSCache<NSString, CGImage> = NSCache(), decode: @escaping (String) -> CGImage? = Atlases.load) {
+        self.images = images
         self.decode = decode
         images.countLimit = 4
         images.totalCostLimit = 52 * 1024 * 1024
@@ -90,7 +91,9 @@ final class Atlases {
 
 @MainActor
 final class CatView: NSView {
-    private let atlases = Atlases()
+    // Identical coats can share a decoded sheet while displaying different frames.
+    private static let sheets = NSCache<NSString, CGImage>()
+    private let atlases = Atlases(images: CatView.sheets)
     private var sprite: CGImage?
     private var offset = CGPoint.zero
 
@@ -117,8 +120,11 @@ final class CatView: NSView {
 final class CatPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
-    private var placement = Placement()
-    var needsFastUpdates: Bool { placement.needsFastUpdates }
+    private var pair = CatPair()
+    private var follower: CatPanel?
+    var needsFastUpdates: Bool { pair.needsFastUpdates }
+    var companionSleeping: Bool { pair.secondSleeping }
+    var isGreeting: Bool { pair.isGreeting }
     private let cat = CatView()
     private var frames = [CGRect]()
 
@@ -144,14 +150,40 @@ final class CatPanel: NSPanel {
     // The transparent margin may span a display boundary. Do not shift the paw off target.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    func show(_ pose: Pose, at pointer: CGPoint, size: CatSize, look: CatAppearance,
-              distance: FollowDistance, time: TimeInterval) {
+    private func dismissFollower() {
+        follower?.close()
+        follower = nil
+    }
+
+    func hideBoth() {
+        dismissFollower()
+        pair.disableCompanion()
+        orderOut(nil)
+    }
+
+    func show(_ pose: Pose, at pointer: CGPoint, buttons: Int, size: CatSize, look: CatAppearance,
+              companion: CompanionCat, distance: FollowDistance, time: TimeInterval) {
         let point = pose.clickTarget ?? pointer
         guard let screen = frames.first(where: { NSMouseInRect(point, $0, false) })
                 ?? frames.first(where: { $0.insetBy(dx: -1, dy: -1).contains(point) })
                 ?? frames.first else { return }
         let side = CGFloat(size.rawValue)
-        let layout = placement.layout(pose, at: point, in: screen, side: side, distance: distance, time: time)
+        let other = companion.appearance(beside: look)
+        let layout = pair.layout(pose, pointer: pointer, buttons: buttons, screen: screen, side: side,
+                                 shape: look.shape, distance: distance, enabled: other != nil, time: time)
+        present(layout.first, side: side, look: look, time: time)
+        if !isVisible { orderFrontRegardless() }
+        if let other, let second = layout.second {
+            let child = follower ?? CatPanel()
+            follower = child
+            child.present(second, side: side, look: other, time: time + CatPair.tailDelay)
+            if !child.isVisible { child.order(.below, relativeTo: windowNumber) }
+        } else if follower != nil {
+            dismissFollower()
+        }
+    }
+
+    private func present(_ layout: CatFrame, side: CGFloat, look: CatAppearance, time: TimeInterval) {
         let origin = CGPoint(x: layout.origin.x.rounded(), y: layout.origin.y.rounded())
         if frame.width != side {
             setFrame(CGRect(origin: origin, size: CGSize(width: side, height: side)), display: false)
@@ -161,6 +193,5 @@ final class CatPanel: NSPanel {
         // Restore the sub-point remainder after AppKit aligns the panel to the display grid.
         let correction = CGPoint(x: layout.origin.x - frame.minX, y: layout.origin.y - frame.minY)
         cat.show(layout.pose, look: look, offset: correction, time: time)
-        if !isVisible { orderFrontRegardless() }
     }
 }

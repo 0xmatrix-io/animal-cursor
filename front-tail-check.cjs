@@ -37,11 +37,15 @@ for(const name of ['cat','slim']){
         skeletons.add(JSON.stringify([p.head,p.legs]));
         const [tx,ty]=p.tail.at(-1);
         offsets.push(tx-rx);heights.push(hy-ty);
+        const browHeight=slim?17:21;
+        const crest=hy-Math.min(...p.tail.map(([,y])=>y));
+        const target=browHeight-(action==='run'?5:0);
+        assert(crest<=target+3,'tail too long for head '+label);
         if(sidePose){
           const sign=row===frontSweep.rows/2?-1:1;
-          assert(sign*(tx-hx)>45&&hy-ty>(action==='run'?31:42),'tail must rise on both sides '+label);
+          assert(sign*(tx-hx)>45&&crest>=target-2,'tail must rise on both sides '+label);
         }
-        if(row<frontSweep.rows&&hy-ty>(slim?30:36))raisedFrames++;
+        if(row<frontSweep.rows&&crest>=browHeight-4)raisedFrames++;
         if(row<frontSweep.rows)checked++;
       }
       if(action!=='run')assert(raisedFrames>=frontSweep.rows/2,'tail spends too long down');
